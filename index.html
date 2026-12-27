@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>貨銀大冒險</title>
+<meta name="description" content="貨幣銀行學期末刷題小遊戲：第四章第 31 題到第七章，共 270 題，附計時、解析與複習頁碼。">
+<link rel="icon" type="image/png" href="MoneyQuest/App/Assets.xcassets/AppIcon.appiconset/icon.png">
+<link rel="apple-touch-icon" href="MoneyQuest/App/Assets.xcassets/AppIcon.appiconset/icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<style>
+:root{color-scheme:light;
+  --sky:#6db3f8;--ink:#2a1a2e;--paper:#fffdf5;--line:#2a1a2e;--brick:#c9562c;--brick2:#8f3519;
+  --coin:#ffcb2e;--green:#1f8a3f;--greenbg:#dff5dc;--red:#c8281e;--redbg:#ffe3dc;--mute:#665a68;--blue:#1f55b5;
+  --px:"Press Start 2P",ui-monospace,Menlo,monospace;
+  --sans:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{height:100%;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100%;background:var(--sky);color:var(--ink);font:17px/1.6 var(--sans);overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--blue);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+canvas{display:block;width:100%;image-rendering:pixelated}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.num{font-family:var(--px);font-size:.72em;letter-spacing:-.02em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* pixel frame: a dark border with notched corners */
+.box{background:var(--paper);border:4px solid var(--line);
+  clip-path:polygon(4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px),0 4px,4px 4px)}
+.btn{display:block;width:100%;min-height:56px;padding:10px 18px;border:4px solid var(--line);background:var(--coin);font-weight:700;font-size:19px;
+  box-shadow:inset 0 -6px 0 #e09a12,inset 0 4px 0 #ffe88a}
+.btn:active{box-shadow:inset 0 4px 0 #e09a12;transform:translateY(2px)}
+.btn.alt{background:#fff;box-shadow:inset 0 -6px 0 #ddd3c6}
+.btn:disabled{background:#d9d2c8;box-shadow:none;color:#6d6470;cursor:not-allowed}
+
+/* loading */
+#boot{position:fixed;inset:0;z-index:20;background:var(--sky);overflow:hidden}
+#boot canvas{position:absolute;inset:0}
+.bootUi{position:absolute;inset:44% 0 auto;width:min(320px,100% - 48px);margin:0 auto;display:grid;gap:16px;text-align:center}
+#loadText{font-weight:700;font-size:18px}
+#loadPct{margin-top:10px}
+.load{height:28px;margin-top:8px;border:4px solid var(--line);background:#fff;padding:3px}
+.load span{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--coin) 0 14px,#e09a12 14px 17px,#fff 17px 19px)}
+.aud{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.aud .mini{color:var(--ink);background:#fff}
+.aud .mini[aria-pressed=true]{background:var(--blue);color:#fff}
+.blink{animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{background:#fff3c4}}
+#boot.out{animation:iris .6s ease-in forwards;pointer-events:none}
+@keyframes iris{from{clip-path:circle(120% at 50% 60%)}to{clip-path:circle(0 at 50% 60%)}}
+
+/* home */
+#home .ground,#result .ground{background:var(--brick);border-top:4px solid var(--line);padding:20px 0 40px;
+  background-image:linear-gradient(var(--brick2) 3px,transparent 3px),linear-gradient(90deg,var(--brick2) 3px,transparent 3px),linear-gradient(90deg,transparent 24px,var(--brick2) 24px,var(--brick2) 27px,transparent 27px);
+  background-size:48px 24px,48px 48px,48px 48px;background-position:0 0,0 0,0 24px;background-repeat:repeat}
+#home .ground,#result .ground{min-height:60vh}
+.share{text-align:center}
+.mini{min-height:44px;min-width:44px;padding:4px 12px;background:var(--paper);border:3px solid var(--line);font-size:15px;font-weight:600}
+.panel{padding:18px 16px;margin-bottom:16px}
+.panel h2{font-size:19px;line-height:1.3;margin-bottom:10px}
+.worlds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.world{position:relative;text-align:left;padding:12px;border:4px solid var(--line);background:#fff;min-height:112px;display:flex;flex-direction:column;gap:2px}
+.world b{font-size:17px;line-height:1.3}
+.world small{font-size:14px;color:var(--mute);line-height:1.4}
+.world .bar{margin-top:auto}
+.world[aria-pressed=true]{background:#ffe27a;box-shadow:inset 0 0 0 3px var(--paper)}
+.world[aria-pressed=true] small{color:#4b3a2a}
+.world i{position:absolute;right:8px;top:8px;width:26px;height:26px;border:3px solid var(--line);background:#fff;font:700 17px/20px var(--sans);text-align:center}
+.world[aria-pressed=true] i{background:var(--green);color:#fff}
+.mix{grid-column:1/-1;min-height:64px}
+.mix b,.mix small{padding-right:34px}
+.bar{height:10px;border:2px solid var(--line);background:#fff}
+.bar span{display:block;height:100%;background:var(--green)}
+.sets{display:grid;gap:14px;margin-top:18px}
+.set{border:0;padding:0;margin:0}
+.set legend{font-weight:700;padding:0;margin-bottom:6px}
+.seg{display:flex;border:3px solid var(--line);background:#fff}
+.seg button{flex:1;min-height:46px;padding:4px 2px;border:0;border-left:3px solid var(--line);background:none;font-size:15px;line-height:1.25}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff;font-weight:700}
+.seg button:disabled{color:#9a909c;cursor:not-allowed}
+.note{font-size:14px;color:var(--mute);margin-top:6px}
+.go{margin-top:18px}
+.resume{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.resume p{flex:1 1 180px}
+.resume .btn{width:auto;flex:1 1 110px}
+
+/* quiz */
+#quiz{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+#quiz{position:relative;padding-top:env(safe-area-inset-top)}
+.hud{position:absolute;z-index:2;inset-inline:0;display:flex;align-items:center;gap:12px;padding-top:8px}
+.hud .grow{flex:1}
+.hud .num{font-size:13px}
+.hud .mini{padding:4px 10px}
+.coin{display:inline-block;width:12px;height:16px;background:var(--coin);border:2px solid var(--line);border-radius:6px;vertical-align:-2px;margin-right:6px}
+.timer{height:16px;border:3px solid var(--line);background:#fff;position:relative}
+.timer span{display:block;height:100%;width:100%;background:var(--green)}
+.timer.low span{background:var(--red)}
+#stage{border-block:0}
+.sheet{margin-top:-4px}
+.card{padding:16px}
+.meta{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mute);margin-bottom:6px}
+.meta output{font-weight:700;color:var(--ink);white-space:nowrap}
+.meta output.low{color:var(--red)}
+#stem{font-size:19px;line-height:1.6;font-weight:600;overflow-wrap:anywhere}
+#opts{display:grid;gap:10px;margin-top:14px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;min-height:54px;padding:10px 12px;border:3px solid var(--line);background:#fff;font-size:17px;line-height:1.5}
+.opt b{flex:none;width:30px;height:30px;border:3px solid var(--line);background:var(--coin);font:700 16px/24px var(--sans);text-align:center}
+.opt span{flex:1;padding-top:2px;overflow-wrap:anywhere}
+.opt em{font-style:normal;font-weight:700;font-size:14px;white-space:nowrap;padding-top:4px}
+@media(hover:hover){.opt:not(:disabled):hover{background:#fff3c4}}
+.opt:disabled{cursor:default;color:var(--ink)}
+.opt.right{background:var(--greenbg);border-color:var(--green)}
+.opt.right b{background:var(--green);border-color:var(--green);color:#fff}
+.opt.right em{color:#166b30}
+.opt.wrong{background:var(--redbg);border-color:var(--red)}
+.opt.wrong b{background:var(--red);border-color:var(--red);color:#fff}
+.opt.wrong em{color:var(--red)}
+.opt.dim{opacity:.62}
+.fb{margin-top:14px;border-top:3px dashed #cfc3b4;padding-top:12px}
+.fb h3{font-size:20px;line-height:1.3}
+.fb.ok h3{color:#166b30}.fb.no h3{color:var(--red)}
+.fb p{margin-top:6px}
+.calc{background:#fff0b8;padding:8px 10px;overflow-wrap:anywhere}
+.ref{font-weight:700;color:var(--blue)}
+.foot{position:fixed;z-index:5;inset:auto 0 0 0;background:var(--brick);border-top:4px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+.foot p{color:#fff;font-weight:600;min-height:56px;display:grid;place-items:center;text-align:center;font-size:15px}
+.shake{animation:shake .35s steps(6)}
+.pop{animation:pop .3s ease-out}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(4px)}}
+@keyframes pop{0%{transform:scale(.97)}60%{transform:scale(1.015)}}
+#paused{position:fixed;inset:0;z-index:9;background:#1b1430ee;color:#fff;display:grid;place-items:center;padding:24px}
+#paused>div{width:min(340px,100%);display:grid;gap:14px;text-align:center}
+#paused h2{font-size:28px}
+#paused .btn{color:var(--ink)}
+
+/* result */
+.score{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:center}
+.score strong{font-family:var(--px);font-size:clamp(34px,11vw,54px);line-height:1.2;font-weight:400;grid-row:span 2}
+.score h1{font-size:24px;line-height:1.25;text-wrap:balance}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px;font-size:15px}
+.weak{border-top:3px dashed #cfc3b4;padding:14px 0}
+.weak:first-of-type{border-top:0;padding-top:4px}
+.weak h3{font-size:18px;line-height:1.35}
+.weak .row{display:flex;align-items:center;gap:10px;margin:6px 0}
+.weak .row .bar{flex:1;height:14px}.weak .row .bar span{background:var(--red)}
+.weak .row small{white-space:nowrap;font-size:14px}
+.weak p{font-size:16px}
+.weak .mini{margin-top:10px;background:var(--coin)}
+.acts{display:grid;gap:10px;margin-bottom:16px}
+details{border-top:3px solid #e6dccd}
+summary{padding:12px 0;cursor:pointer;font-weight:600;min-height:48px;overflow-wrap:anywhere}
+details p{margin:0 0 8px;font-size:16px}
+details p:last-child{margin-bottom:14px}
+#msg{padding:24px 16px;text-align:center}
+@media(min-width:700px){.worlds{grid-template-columns:repeat(4,1fr)}.sets{grid-template-columns:1fr 1fr}.acts{grid-template-columns:repeat(3,1fr)}#stem{font-size:21px}.panel{padding:22px}.card{padding:22px}}
+@media(prefers-reduced-motion:reduce){.shake,.pop,.blink,#boot.out{animation:none}}
+</style>
+</head>
+<body>
+
+<div id="boot">
+  <canvas id="intro" aria-hidden="true"></canvas>
+  <div class="bootUi">
+    <div id="loading"><p id="loadText" role="status">小豬正在搬題庫…</p><div class="load" aria-hidden="true"><span id="loadBar"></span></div><p class="num" id="loadPct">0%</p></div>
+    <button class="btn blink" id="enter" hidden>點一下開始</button>
+    <div class="aud"><button class="mini" data-au="sfx"></button><button class="mini" data-au="music"></button></div>
+  </div>
+</div>
+
+<main id="home">
+  <h1 class="sr">貨銀大冒險</h1>
+  <canvas id="hero" aria-hidden="true"></canvas>
+  <div class="ground"><div class="wrap">
+    <section class="box panel resume" id="resume" hidden>
+      <p id="resumeText"></p>
+      <button class="btn" id="resumeGo">繼續</button><button class="btn alt" id="resumeNo">放棄</button>
+    </section>
+    <section class="box panel">
+      <h2>今天要闖哪一關？</h2>
+      <div class="worlds" id="worlds"></div>
+      <div class="sets">
+        <fieldset class="set"><legend>出哪些題</legend><div class="seg" id="segPool"></div></fieldset>
+        <fieldset class="set"><legend>題數</legend><div class="seg" id="segCount"></div></fieldset>
+        <fieldset class="set"><legend>每題時間</legend><div class="seg" id="segTime"></div><p class="note">計算題的時間自動加倍。</p></fieldset>
+        <fieldset class="set"><legend>順序</legend><div class="seg" id="segOrder"></div></fieldset>
+        <fieldset class="set"><legend>音效與配樂</legend><div class="aud"><button class="mini" data-au="sfx"></button><button class="mini" data-au="music"></button></div></fieldset>
+      </div>
+      <button class="btn go" id="start" disabled>載入題庫中…</button>
+    </section>
+    <section class="box panel" id="lifeBox" hidden>
+      <h2>目前累積最弱的主題</h2>
+      <div id="life"></div>
+    </section>
+    
+  </div></div>
+</main>
+
+<main id="quiz" hidden>
+  <div class="wrap hud">
+    <button class="mini" id="pause">暫停</button>
+    <span class="grow num" id="prog"></span>
+    <span class="num"><span class="coin" aria-hidden="true"></span><span class="sr">答對</span><span id="coins">0</span></span>
+  </div>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <div class="wrap sheet">
+    <article class="box card" id="card">
+      <div class="meta"><span id="where"></span><output id="secs"></output></div>
+      <div class="timer" id="timer" aria-hidden="true"><span></span></div>
+      <h2 id="stem" tabindex="-1" style="margin-top:12px;outline:0"></h2>
+      <div id="opts"></div>
+      <div id="fb" aria-live="polite"></div>
+    </article>
+  </div>
+  <div class="foot"><div class="wrap"><p id="hint">選一個答案</p><button class="btn" id="next" hidden>下一題</button></div></div>
+</main>
+
+<main id="result" hidden>
+  <canvas id="end" aria-hidden="true"></canvas>
+  <div class="ground"><div class="wrap">
+    <section class="box panel" id="score"></section>
+    <section class="box panel"><h2 id="weakTitle"></h2><div id="weak"></div></section>
+    <div class="acts"><button class="btn" id="redo">重做答錯的題</button><button class="btn alt" id="again">同設定再來一輪</button><button class="btn alt" id="toHome">回首頁選關</button></div>
+    <section class="box panel" id="missBox"><h2 id="missTitle"></h2><div id="miss"></div></section>
+  </div></div>
+</main>
+
+<div id="paused" role="dialog" aria-modal="true" aria-labelledby="pTitle" hidden><div>
+  <h2 id="pTitle">暫停中</h2><p>題目先藏起來，計時也停住了。</p>
+  <button class="btn" id="unpause">繼續作答</button><button class="btn alt" id="finish">提早結算</button><button class="btn alt" id="leave">存檔回首頁</button>
+  <div class="aud"><button class="mini" data-au="sfx"></button><button class="mini" data-au="music"></button></div>
+</div></div>
+
+<script src="scene.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

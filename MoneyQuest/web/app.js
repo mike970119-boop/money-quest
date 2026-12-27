@@ -1,0 +1,258 @@
+// Quiz logic. questions.json holds {id, q, o[4], a (0-3), p (handout pages), t (topic), e (explanation), s? (worked sum)}.
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const CH = { 4: '利率', 5: '銀行的管理', 6: '中央銀行與貨幣供給', 7: '貨幣政策工具與操作' };
+  const RANGE = { 4: '第 31–85 題', 5: '第 1–77 題', 6: '第 1–65 題', 7: '第 1–73 題' };
+  // topic: [name, handout pages to reread, key point from the handout's sticky notes]
+  const TOPIC = {
+    '4a': ['可貸資金說與債券供需', [50, 51, 52], '先判斷動的是「供給線」還是「需求線」。儲蓄率↑、財富↑、債券流動性↑ → 利率↓；違約風險↑、財政赤字↑、投資意願↑、預期通膨↑ → 利率↑。'],
+    '4b': ['名目利率與實質利率', [48], '實質利率＝名目利率－預期通膨率。通膨高於名目利率時，實質利率小於 0。'],
+    '4c': ['流動性偏好理論', [53, 54], '凱因斯三動機：交易、預防（看所得）、投機（看利率，反向）。貨幣供給↑ → 利率↓。'],
+    '4d': ['流動性陷阱', [55], '利率低到極限，貨幣再多利率也不降，貨幣政策無效。'],
+    '4e': ['風險溢酬與利率風險結構', [56], '風險溢酬＝要求報酬率－無風險利率。違約風險↑ 利率↑；流動性↑ 利率↓。'],
+    '4f': ['殖利率曲線', [57, 58], '上升型＝景氣樂觀；水平或下降型＝看壞。負斜率代表短期利率高於長期利率。'],
+    '4g': ['利率期限結構理論', [58, 59], '預期理論＝完全替代；期限偏好（流動性貼水）＝部分替代、要加貼水；市場區隔＝不能替代。'],
+    '4h': ['期限結構計算題', [58, 59], '長期利率＝各年短期利率的平均；流動性貼水理論再加上貼水。反推某年＝n 年總和－前面各年。'],
+    '5a': ['銀行資產負債與存放款', [60, 62, 63], '放款是最大資產，存款是最大負債。短期≤1 年、中期 1–7 年、長期 7 年以上。實際利率＝名目利率÷(1－補償性存款比率)。'],
+    '5b': ['銀行經營理論', [64], '自償性＝只做短期放款；移轉性＝資產可出售；預期收入＝看未來收入；負債管理＝主動借錢。'],
+    '5c': ['CAMELS 評等', [64, 65], 'C 資本、A 資產品質、M 經營、E 獲利、L 流動性、S 市場風險敏感性。'],
+    '5d': ['逆選擇與道德風險', [65], '逆選擇＝交易「前」，用信用評估、擔保品降低；道德風險＝交易「後」，用限制條款、監督降低。'],
+    '5e': ['信用評估 3C 與 5C', [65, 66], '3C＝品格、能力、資本；5C 再加擔保品、事業狀況。資金用途屬於 5P。'],
+    '5f': ['利率敏感缺口', [66, 67], '缺口＝利率敏感資產－利率敏感負債；利潤變動＝缺口×利率變動。正缺口升息賺，負缺口升息虧。'],
+    '5g': ['資本適足率與巴塞爾協定', [67, 68], '資本適足率 10.5%、第一類資本 8.5%、普通股權益 7%。巴塞爾協定出自國際清算銀行（BIS）。'],
+    '5h': ['準備金制度', [68, 69, 70, 71], '準備金按「負債」提存。超額＝實際－法定；自由＝超額－借入。流動性愈高，準備率愈高。提存期落後 3 天。'],
+    '5i': ['準備金計算題', [70, 75], '實際準備＝庫存現金＋在央行存款。先算法定，再求超額，最後扣借入得自由準備。'],
+    '5j': ['流動性比率規範', [71, 72, 74, 75], '流動準備比率 10%；農漁會存放比率上限 80%；LCR 與 NSFR 都要 100% 以上。'],
+    '6a': ['央行目標與組織', [76, 77, 78], '目標：金融穩定、健全銀行業務、幣值穩定、協助經濟發展。理事會是貨幣政策最高決策機關；主計長是當然監事。'],
+    '6b': ['央行的角色與獨立性', [80, 81, 82], '銀行的銀行＝最後貸款者、重貼現；政府的銀行＝經理國庫。不直接放款給企業。央行愈獨立，通膨率愈低。'],
+    '6c': ['原始存款與引申存款', [83], '原始存款＝客戶存入現金或他行支票，貨幣供給不變；引申存款＝銀行放款創造，貨幣供給增加。'],
+    '6d': ['存款創造計算題', [84, 85, 88], '簡單模型 ΔD＝ΔR÷r；有現金外流 ΔD＝(1－f)÷[1－(1－f)(1－r)]×ΔR。'],
+    '6e': ['準備貨幣與央行資產負債表', [85, 86], '央行資產↑ → 準備貨幣↑；其他負債↑（政府存款、轉存款、定存單）→ 準備貨幣↓。準備貨幣＝通貨淨額＋實際準備。'],
+    '6f': ['影響貨幣乘數的因素', [87, 88], '通貨比率 c、超額準備率 e、法定準備率上升 → 乘數下降。重貼現率不直接影響乘數。'],
+    '6g': ['貨幣乘數計算題', [85, 87, 88], 'm＝(1＋c)÷(c＋r＋e)；M＝H×m。先把金額換成占活期存款的比率。'],
+    '7a': ['公開市場操作', [92, 93, 94], '買券 → 貨幣↑ 利率↓。動態性＝主動改變；防衛性＝抵銷干擾（沖銷、附條件）；扭轉＝買長賣短、準備貨幣不變。'],
+    '7b': ['貼現窗口與融通期限', [94, 95], '短期融通 10 天、工商票據 90 天、農業票據 180 天、擔保放款再融通 360 天。重貼現率最低。'],
+    '7c': ['存款準備率政策', [95, 97], '準備率影響「貨幣乘數」，不影響貨幣基數；對所有銀行一致，具中立性。'],
+    '7d': ['寬鬆與緊縮政策判斷', [92, 95, 97], '寬鬆：買券、降重貼現率、降準備率、買外匯。緊縮全部相反。'],
+    '7e': ['操作、中間與最終目標', [98, 99, 100, 101], '我國：操作＝準備貨幣、中間＝M2、最終＝穩定物價。金融面干擾釘利率，實質面干擾釘數量。條件：可測、可控、相關。'],
+    '7f': ['貨幣政策傳遞機制', [101, 102], '利率、信用分配、財富、資產選擇效果影響投資與消費；匯率效果影響進出口。'],
+    '7g': ['貨幣政策時間落後', [102, 103], '內部落後＝認知＋行政；外部落後＝影響落後，通常最長。落後期間難以預測。'],
+    '7h': ['權衡、法則與泰勒法則', [104, 105], '權衡＝看情勢調整（凱因斯）；法則＝照事先規則（傅利德曼）；泰勒法則看通膨與產出缺口。'],
+  };
+  // printed page -> page number in the PDF file
+  const pdf = p => p <= 88 ? p - 45 : p <= 106 ? p - 44 : p - 60;
+  const pages = a => `講義第 ${a.join('、')} 頁（PDF 第 ${a.map(pdf).join('、')} 頁）`;
+  const NOW = () => Date.now();
+
+  /* ---------- saved progress ---------- */
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+  const cfg = Object.assign({ ch: [4], pool: 'all', count: 20, time: 60, order: 'rand', sfx: true, music: true }, load('mb.cfg', {}));
+  let stat = load('mb.stat', {}); // id -> [answered, wrong, lastWasRight, timestamp]
+  let doc = null, saving = false, dirty = false;
+  async function push() {
+    if (!doc || saving) { dirty = true; return; }
+    saving = true; dirty = false;
+    try { await doc.set({ stat }); } catch { }
+    saving = false; if (dirty) push();
+  }
+  let pushT; const save = () => { keep('mb.stat', stat); clearTimeout(pushT); pushT = setTimeout(push, 2500); };
+  async function cloud() {
+    try {
+      const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); if (!db || !user) return;
+      const id = await user.id(); if (!id) return;
+      const d = db.doc(`data/users/${id}/progress`), snap = await d.get();
+      if (!snap.exists && snap.metadata?.fromCache) return;
+      const far = snap.exists ? snap.data().stat || {} : {};
+      let mine = false;
+      const all = { ...far }; for (const k in stat) if (!all[k] || stat[k][3] > all[k][3]) { all[k] = stat[k]; mine = true; }
+      stat = all; keep('mb.stat', stat); doc = d; if (mine || dirty) push(); if (!$('home').hidden) home();
+    } catch { }
+  }
+
+  /* ---------- sound ---------- */
+  function audioUI() {
+    Sound.set({ sfx: cfg.sfx, music: cfg.music });
+    document.querySelectorAll('[data-au]').forEach(b => { const k = b.dataset.au; b.textContent = `${k === 'sfx' ? '音效' : '配樂'}：${cfg[k] ? '開' : '關'}`; b.setAttribute('aria-pressed', cfg[k]); });
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-au]'); if (!b) return; const k = b.dataset.au; cfg[k] = !cfg[k]; keep('mb.cfg', cfg); Sound.unlock(); audioUI(); Sound.fx('tap'); });
+
+  /* ---------- screens ---------- */
+  const scene = { home: Scene.make($('hero'), 'home'), quiz: Scene.make($('stage'), 'quiz'), result: Scene.make($('end'), 'end') };
+  let view = 'home';
+  function show(v) {
+    view = v;
+    for (const k in scene) { $(k).hidden = k !== v; if (k !== v) scene[k].stop(); }
+    scrollTo(0, 0); scene[v].start(); Sound.hold(false); Sound.music(v === 'quiz' ? 'quiz' : 'home', v === 'result' ? 1.6 : 0);
+  }
+
+  /* ---------- home ---------- */
+  let Q = [], byId = {};
+  const inCh = () => Q.filter(q => cfg.ch.includes(+q.id[0]));
+  const pool = kind => inCh().filter(q => kind === 'all' || (kind === 'new' ? !stat[q.id] : stat[q.id] && !stat[q.id][2]));
+  const SEG = {
+    segPool: ['pool', [['all', '全部題目'], ['new', '沒做過的'], ['miss', '錯題本']]],
+    segCount: ['count', [[10, '10 題'], [20, '20 題'], [30, '30 題'], [0, '全部']]],
+    segTime: ['time', [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不計時']]],
+    segOrder: ['order', [['rand', '隨機'], ['seq', '照講義順序']]],
+  };
+  const tally = ids => { let n = 0, seen = 0, ok = 0; for (const q of ids) { n++; const s = stat[q.id]; if (s) { seen++; ok += s[2] ? 1 : 0; } } return { n, seen, ok }; };
+  function home() {
+    const all4 = cfg.ch.length === 4;
+    $('worlds').innerHTML = [4, 5, 6, 7].map(c => {
+      const t = tally(Q.filter(q => +q.id[0] === c));
+      return `<button class="world" data-c="${c}" aria-pressed="${!all4 && cfg.ch.includes(c)}"><i aria-hidden="true">${!all4 && cfg.ch.includes(c) ? '✓' : ''}</i><span class="num">CH ${c}</span><b>${CH[c]}</b><small>${RANGE[c]}</small><small>${t.seen ? `答對 ${t.ok}／${t.n}` : '還沒開始'}</small><span class="bar" aria-hidden="true"><span style="width:${t.n ? t.ok / t.n * 100 : 0}%"></span></span></button>`;
+    }).join('') + `<button class="world mix" data-c="mix" aria-pressed="${all4}"><i aria-hidden="true">${all4 ? '✓' : ''}</i><b>全部混合</b><small>四章 270 題混著出。也可以只點選其中幾章來混合。</small></button>`;
+    for (const id in SEG) {
+      const [k, opts] = SEG[id];
+      $(id).innerHTML = opts.map(([v, l]) => { const n = k === 'pool' && v !== 'all' ? pool(v).length : 1; return `<button data-v="${v}" aria-pressed="${cfg[k] === v}" ${Q.length && !n && cfg[k] !== v ? 'disabled' : ''}>${l}${k === 'pool' && Q.length && v !== 'all' ? ` ${n}` : ''}</button>`; }).join('');
+    }
+    if (Q.length) {
+      const n = pool(cfg.pool).length, m = cfg.count ? Math.min(cfg.count, n) : n;
+      $('start').disabled = !m;
+      $('start').textContent = m ? `出發！${m} 題` : !cfg.ch.length ? '先選一個章節' : cfg.pool === 'miss' ? '這個範圍沒有錯題' : '這個範圍都做過了';
+    }
+    const s = load('mb.run', null); $('resume').hidden = !(s && Q.length);
+    if (s) $('resumeText').innerHTML = `<b>上次還沒闖完</b><br>已做 ${s.ans.length}／${s.ids.length} 題`;
+    // weakest topics so far
+    const g = group(Object.keys(stat).filter(id => byId[id]).map(id => ({ id, ok: !!stat[id][2] }))).filter(x => x.bad).slice(0, 3);
+    $('lifeBox').hidden = !g.length; $('life').innerHTML = g.map(weakHTML).join('');
+    keep('mb.cfg', cfg);
+  }
+  $('worlds').onclick = e => {
+    const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
+    if (c === 'mix') cfg.ch = cfg.ch.length === 4 ? [4] : [4, 5, 6, 7];
+    else if (cfg.ch.length === 4) cfg.ch = [+c];
+    else cfg.ch = cfg.ch.includes(+c) ? cfg.ch.filter(x => x !== +c) : [...cfg.ch, +c].sort();
+    if (cfg.pool !== 'all' && !pool(cfg.pool).length) cfg.pool = 'all';
+    home(); Sound.fx('tap'); $('worlds').querySelector(`[data-c="${c}"]`).focus({ preventScroll: true });
+  };
+  for (const id in SEG) $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; const [k, o] = SEG[id]; cfg[k] = o.find(x => String(x[0]) === b.dataset.v)[0]; home(); Sound.fx('tap'); $(id).querySelector(`[data-v="${b.dataset.v}"]`).focus({ preventScroll: true }); };
+  $('resumeNo').onclick = () => { keep('mb.run', null); home(); };
+  $('resumeGo').onclick = () => { const s = load('mb.run', null); if (s) begin(s); };
+
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function launch(list, seq) { if (!list.length) return; const ids = list.map(q => q.id); begin({ ids: seq ? ids : shuffle(ids), ans: [], time: cfg.time }); }
+  function startRun() {
+    let l = pool(cfg.pool); if (cfg.order === 'rand') l = shuffle(l.slice()); if (cfg.count) l = l.slice(0, cfg.count);
+    launch(l, true);
+  }
+  $('start').onclick = startRun;
+
+  /* ---------- quiz ---------- */
+  let beeped = 6, run, cur, left, total, live = false, paused = false, tick;
+  function begin(s) { // s = {ids, ans:[{id, pick, ok, sec}], time}
+    s.ids = s.ids.filter(id => byId[id]); run = s;
+    if (run.ans.length >= run.ids.length) return finish();
+    show('quiz'); Sound.fx('start'); scene.quiz.reset(run.ids.length, run.ans.map(a => a.ok)); scene.quiz.start(run.ids.length); ask();
+  }
+  function ask() {
+    const i = run.ans.length; cur = byId[run.ids[i]];
+    $('prog').textContent = `${i + 1}/${run.ids.length}`; $('coins').textContent = run.ans.filter(a => a.ok).length;
+    $('where').textContent = `第 ${'四五六七'[cur.id[0] - 4]}章　第 ${cur.id.slice(2)} 題`;
+    $('stem').textContent = cur.q;
+    $('opts').innerHTML = cur.o.map((o, k) => `<button class="opt" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(o)}</span></button>`).join('');
+    $('fb').innerHTML = ''; $('fb').className = ''; $('card').classList.remove('shake', 'pop');
+    $('next').hidden = true; $('hint').hidden = false; $('hint').textContent = '選一個答案';
+    beeped = 6; Sound.hurry(false); total = left = run.time * (cur.s ? 2 : 1); $('timer').hidden = !total; live = true; paint();
+    scrollTo(0, 0); let at = performance.now(); clearInterval(tick);
+    let spent = 0; run.spent = () => spent;
+    // short capped steps, so a locked phone or hidden tab does not use up the time
+    tick = setInterval(() => {
+      const n = performance.now(), d = Math.min(.3, (n - at) / 1000); at = n;
+      if (!live || paused || document.hidden) return;
+      spent += d; if (!total) return; left -= d; paint(); if (left <= 0) answer(-1);
+    }, 100);
+  }
+  function paint() {
+    if (!total) { $('secs').textContent = '不計時'; $('secs').className = ''; return; }
+    const low = left <= 10, n = Math.ceil(left); if (low) Sound.hurry(true); if (n > 0 && n <= 5 && n < beeped) { beeped = n; Sound.fx('tick'); }
+    $('secs').textContent = `剩 ${Math.max(0, Math.ceil(left))} 秒${cur.s ? '（計算題加倍）' : ''}`; $('secs').className = low ? 'low' : '';
+    $('timer').classList.toggle('low', low); $('timer').firstElementChild.style.width = Math.max(0, left / total * 100) + '%';
+  }
+  function answer(k) {
+    if (!live) return; live = false; clearInterval(tick); Sound.hurry(false);
+    const i = run.ans.length, ok = k === cur.a; run.ans.push({ id: cur.id, pick: k, ok, sec: Math.round(run.spent()) });
+    const s = stat[cur.id] || [0, 0, 0, 0]; stat[cur.id] = [s[0] + 1, s[1] + (ok ? 0 : 1), ok ? 1 : 0, NOW()]; save();
+    keep('mb.run', run.ans.length < run.ids.length ? { ids: run.ids, ans: run.ans, time: run.time } : null);
+    $('opts').querySelectorAll('button').forEach((b, j) => {
+      b.disabled = true; const right = j === cur.a, mine = j === k;
+      b.classList.add(right ? 'right' : mine ? 'wrong' : 'dim');
+      if (right || mine) b.insertAdjacentHTML('beforeend', `<em>${right ? '✓ 正確答案' : '✗ 你選的'}</em>`);
+    });
+    let streak = 0; for (let j = i; j >= 0 && run.ans[j].ok; j--) streak++;
+    $('fb').className = `fb ${ok ? 'ok' : 'no'}`;
+    $('fb').innerHTML = `<h3>${ok ? (streak > 2 ? `答對了，連對 ${streak} 題！` : '答對了！') : k < 0 ? `時間到，答案是 ${'ABCD'[cur.a]}` : `答錯了，答案是 ${'ABCD'[cur.a]}`}</h3>${why(cur)}`;
+    if (ok) { scene.quiz.hit(i); $('card').classList.add('pop'); $('coins').textContent = run.ans.filter(a => a.ok).length; Sound.fx(streak > 2 ? 'streak' : 'right'); }
+    else { scene.quiz.miss(i); $('card').classList.add('shake'); Sound.fx(k < 0 ? 'timeup' : 'wrong'); }
+    $('hint').hidden = true; $('next').hidden = false; $('next').textContent = run.ans.length < run.ids.length ? '下一題' : '看結果';
+    $('next').focus({ preventScroll: true });
+    if (!ok) setTimeout(() => { const r = $('fb').getBoundingClientRect(), max = innerHeight - 110; if (r.bottom > max && view === 'quiz') scrollBy({ top: Math.min(r.bottom - max, r.top - 90), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 450);
+  }
+  const why = q => `<p>${esc(q.e)}</p>${q.s ? `<p class="calc"><b>算式</b>　${esc(q.s)}</p>` : ''}<p class="ref">複習：${pages(q.p)}</p>`;
+  $('opts').onclick = e => { const b = e.target.closest('.opt'); if (b && !paused) answer(+b.dataset.k); };
+  $('next').onclick = () => { if (live) return; if (run.ans.length < run.ids.length) { scene.quiz.go(run.ans.length); Sound.fx('step'); ask(); } else finish(); };
+  function pause(on) { if (on) Sound.fx('pause'); Sound.hold(on); paused = on; $('paused').hidden = !on; if (on) $('unpause').focus(); }
+  $('pause').onclick = () => pause(true); $('unpause').onclick = () => pause(false);
+  $('finish').onclick = () => { pause(false); clearInterval(tick); live = false; keep('mb.run', null); run.ans.length ? finish() : (show('home'), home()); };
+  $('leave').onclick = () => { pause(false); clearInterval(tick); live = false; if (run.ans.length < run.ids.length) keep('mb.run', { ids: run.ids, ans: run.ans, time: run.time }); show('home'); home(); };
+  addEventListener('keydown', e => {
+    if (view !== 'quiz' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') return pause(!paused);
+    if (paused) return; const k = '1234'.indexOf(e.key) >= 0 ? '1234'.indexOf(e.key) : 'abcd'.indexOf(e.key.toLowerCase());
+    if (k >= 0 && e.key.length === 1 && live) answer(k);
+  });
+
+  /* ---------- result ---------- */
+  function group(ans) { // [{id, ok}] -> topics, weakest first
+    const m = {}; for (const a of ans) { const q = byId[a.id], g = m[q.t] ||= { t: q.t, n: 0, bad: 0, p: new Set() }; g.n++; if (!a.ok) { g.bad++; q.p.forEach(p => g.p.add(p)); } }
+    return Object.values(m).sort((a, b) => b.bad / b.n * Math.sqrt(b.bad) - a.bad / a.n * Math.sqrt(a.bad) || b.bad - a.bad);
+  }
+  const weakHTML = g => { const [name, , tip] = TOPIC[g.t]; return `<div class="weak"><h3>CH ${g.t[0]}　${name}</h3><div class="row"><span class="bar" aria-hidden="true"><span style="width:${g.bad / g.n * 100}%"></span></span><small>錯 ${g.bad}／${g.n} 題</small></div><p class="ref">複習：${pages([...g.p].sort((a, b) => a - b))}</p><p>${tip}</p><button class="mini" data-t="${g.t}">只練這個主題</button></div>`; };
+  function finish() {
+    keep('mb.run', null); const A = run.ans, n = A.length, ok = A.filter(a => a.ok).length, pct = Math.round(ok / n * 100), miss = A.filter(a => !a.ok);
+    let best = 0, c = 0; for (const a of A) { c = a.ok ? c + 1 : 0; best = Math.max(best, c); }
+    const sec = Math.round(A.reduce((s, a) => s + a.sec, 0) / n), late = A.filter(a => a.pick < 0).length;
+    scene.result.end(ok / n); show('result');
+    $('score').innerHTML = `<div class="score"><strong>${pct}</strong><h1>${pct === 100 ? '完美通關！' : pct >= 80 ? '順利通關！' : pct >= 60 ? '過關了，再補幾個洞' : '這關還要再練一次'}</h1><span>答對 ${ok}／${n} 題</span></div><p class="facts"><span>最長連對 ${best} 題</span><span>平均每題 ${sec} 秒</span>${late ? `<span>超時 ${late} 題</span>` : ''}</p>`;
+    const g = group(A), bad = g.filter(x => x.bad), good = g.filter(x => !x.bad);
+    $('weakTitle').textContent = bad.length ? '需要加強的地方' : '這一輪沒有弱點';
+    $('weak').innerHTML = bad.map(weakHTML).join('') + (good.length ? `<p style="margin-top:8px"><b>這一輪全對的主題：</b>${good.map(x => TOPIC[x.t][0]).join('、')}</p>` : '');
+    $('missBox').hidden = !miss.length; $('redo').disabled = !miss.length; $('missTitle').textContent = `錯題回顧（${miss.length} 題）`;
+    $('miss').innerHTML = miss.map(a => { const q = byId[a.id]; return `<details><summary>${q.id.replace('-', '－')}　${esc(q.q)}</summary><p>${a.pick < 0 ? '時間到，沒有作答' : `你選 (${'ABCD'[a.pick]}) ${esc(q.o[a.pick])}`}</p><p><b>正確答案 (${'ABCD'[q.a]}) ${esc(q.o[q.a])}</b></p>${why(q)}</details>`; }).join('');
+    Sound.fx(pct >= 60 ? 'win' : 'lose');
+  }
+  const drill = e => { const b = e.target.closest('[data-t]'); if (b) launch(Q.filter(q => q.t === b.dataset.t)); };
+  $('weak').onclick = drill; $('life').onclick = drill;
+  $('redo').onclick = () => launch(run.ans.filter(a => !a.ok).map(a => byId[a.id]));
+  $('again').onclick = () => { if (!pool(cfg.pool).length) cfg.pool = 'all'; startRun(); };
+  $('toHome').onclick = () => { show('home'); home(); };
+
+  /* ---------- boot: loading screen ---------- */
+  const intro = Scene.make($('intro'), 'load'); intro.start(); audioUI(); home();
+  const BYTES = 101269; // size of questions.json, for the progress bar
+  let got = 0, shown = 0, ready = false, entered = false;
+  const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function enter() {
+    if (entered) return; entered = true; Sound.unlock();
+    show('home'); home(); $('boot').classList.add('out');
+    setTimeout(() => { $('boot').hidden = true; intro.stop(); }, quick ? 0 : 600);
+  }
+  const bar = setInterval(() => { // the bar eases toward the bytes received, so a fast load still reads as a run
+    const goal = ready ? 1 : Math.min(.95, got / BYTES); shown = quick ? goal : Math.min(goal, shown + .035);
+    $('loadBar').style.width = shown * 100 + '%'; $('loadPct').textContent = Math.round(shown * 100) + '%';
+    if (shown >= 1) { clearInterval(bar); $('loading').hidden = true; $('enter').hidden = false; $('enter').focus({ preventScroll: true }); }
+  }, 50);
+  $('enter').onclick = () => { if (!Q.length) return location.reload(); enter(); Sound.fx('start'); };
+  addEventListener('pointerdown', () => { if (entered) Sound.unlock(); });
+  (async () => {
+    const r = await fetch('questions.json'); if (!r.ok) throw 0;
+    let text = ''; const dec = new TextDecoder();
+    if (r.body) { const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; text += dec.decode(value, { stream: true }); } text += dec.decode(); } else text = await r.text();
+    Q = JSON.parse(text); byId = Object.fromEntries(Q.map(q => [q.id, q])); ready = true; home(); if (window.claude?.use) cloud();
+    // after a republish reloads the page, drop back into the round that was open
+    const hot = window.claude?.hot, back = d => { const s = load('mb.run', null); if (d?.view === 'quiz' && s && !entered) { enter(); begin(s); } };
+    hot?.snapshot?.(() => ({ view })); hot?.ready ? hot.ready(back) : back(hot?.data);
+  })().catch(() => { clearInterval(bar); $('loadText').textContent = '題庫載入失敗'; $('loadPct').textContent = '請檢查網路後再試一次'; $('enter').textContent = '重新載入'; $('enter').hidden = false; });
+}
