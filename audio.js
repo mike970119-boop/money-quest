@@ -1,15 +1,15 @@
-// 8-bit sound: short effects and two original looping tunes, all synthesised with Web Audio.
+// Sound: 8-bit effects and two calm original looping piano pieces, all synthesised with Web Audio.
 // Browsers only allow sound after a tap, so unlock() must run inside a click handler.
 const Sound = (() => {
-  let ac, fxOut, muOut, hiss, quiet, on = { sfx: true, music: true };
-  let tune = null, pos = 0, at = 0, timer = 0, fast = false, held = false;
+  let ac, fxOut, muOut, hiss, wave, quiet, on = { sfx: true, music: true };
+  let tune = null, pos = 0, at = 0, timer = 0, held = false;
 
   // iPhones mute web sound with the ring/silent switch unless the page asks for media playback.
   // Newer Safari has audioSession for that; older ones need a real <audio> element playing (here: silence).
   function session() {
-    const any = on.sfx || on.music;
+    const any = on.music; // with the music off, mix with whatever the phone is already playing
     try {
-      if (navigator.audioSession) { navigator.audioSession.type = any ? 'playback' : 'auto'; return; }
+      if (navigator.audioSession) { navigator.audioSession.type = any ? 'playback' : on.sfx ? 'ambient' : 'auto'; return; }
       if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
       if (!quiet) {
         const n = 4000, v = new DataView(new ArrayBuffer(44 + n)), w = (p, s) => [...s].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
@@ -33,6 +33,10 @@ const Sound = (() => {
         boost.connect(limit).connect(ac.destination);
         fxOut = ac.createGain(); fxOut.gain.value = 1; fxOut.connect(boost);
         muOut = ac.createGain(); muOut.gain.value = 0; muOut.connect(boost);
+        wave = ac.createPeriodicWave(new Float32Array(9), new Float32Array([0, 1, .42, .26, .15, .08, .05, .03, .015])); // piano-like overtones
+        const room = ac.createConvolver(), wet = ac.createGain(), n = ac.sampleRate * 2.2 | 0, tail = ac.createBuffer(2, n, ac.sampleRate);
+        for (let c = 0; c < 2; c++) { const t = tail.getChannelData(c); for (let i = 0; i < n; i++) t[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3; }
+        room.buffer = tail; wet.gain.value = .45; muOut.connect(room).connect(wet).connect(boost);
         hiss = ac.createBuffer(1, ac.sampleRate / 2, ac.sampleRate);
         const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
@@ -69,28 +73,41 @@ const Sound = (() => {
   };
 
   /* ---------- music: eighth-note steps, "." rests and "-" holds the note before ---------- */
+  // a: melody; c: four left-hand notes per bar; roll: which of them each step plays (its length sets the bar)
   const TUNES = {
-    home: { bpm: 138, lead: .032, bass: .085, hat: .018, type: 'square',
-      a: 'G4 . C5 D5 E5 - D5 C5  A4 . C5 . E5 - - .  F5 - E5 D5 C5 . A4 .  B4 - D5 - G4 - - .  G4 . C5 D5 E5 - G5 -  G5 - E5 . B4 - - .  A4 C5 F5 . E5 - D5 -  D5 . B4 . C5 - - .  E5 - . E5 F5 - E5 D5  C5 . A4 . C5 - - .  D5 - . D5 E5 - D5 C5  B4 . G4 . B4 - - .  A4 . C5 . F5 - E5 .  G5 - E5 - C5 - - .  F5 E5 D5 . B4 - D5 .  C5 - - . . . . .',
-      b: 'C3 A2 F2 G2 C3 E2 F2 G2 C3 A2 D3 G2 F2 C3 G2 C3', beat: '0 . 12 . 7 . 12 .' },
-    quiz: { bpm: 96, lead: .05, bass: .075, hat: 0, type: 'triangle',
-      a: 'A4 . C5 . E5 . C5 .  G4 . A4 . C5 . E5 .  F4 . A4 . C5 . A4 .  E4 . G4 . B4 . G4 .  A4 . C5 . E5 . G5 .  E5 . C5 . G4 . C5 .  D5 . A4 . F4 . A4 .  B4 . G4 . D4 . . .',
-      b: 'A2 C3 F2 E2 A2 C3 D3 G2', beat: '0 - - . 7 - . .' },
+    home: { bpm: 80, lead: .042, left: .02, roll: '0 1 2 3 2 1',
+      a: `A4 - C5 F5 - E5  D5 - - A4 - -  Bb4 - D5 G5 - F5  E5 - - C5 - -  F5 - G5 A5 - G5  F5 - D5 A4 - -  Bb4 - C5 D5 - Bb4  C5 - - - - .
+          D5 - F5 Bb5 - A5  G5 - E5 C5 - -  F5 - E5 D5 - A4  C5 - - - - -  Bb4 - D5 F5 - D5  E5 - G5 Bb5 - G5  A5 - F5 C5 - A4  F4 - - - - .`,
+      c: `F2 C3 F3 A3  D3 F3 A3 D4  Bb2 F3 Bb3 D4  C3 G3 Bb3 E4  A2 F3 A3 C4  D3 F3 A3 D4  G2 D3 G3 Bb3  C3 E3 G3 C4
+          Bb2 F3 Bb3 D4  C3 G3 C4 E4  D3 F3 A3 D4  A2 E3 A3 C4  G2 D3 G3 Bb3  C3 G3 Bb3 E4  F2 C3 F3 A3  F2 C3 F3 A3` },
+    quiz: { bpm: 60, lead: .036, left: .017, roll: '0 1 2 3 . 2 1 .',
+      a: `B4 - - - D5 - - -  G4 - - - . . . .  E5 - - D5 C5 - - -  A4 - - - - - . .  D5 - - - F#5 - - -  E5 - - - C5 - - -  A4 - - B4 C5 - - -  A4 - - - - - . .
+          D5 - - B4 G4 - - -  B4 - - - E5 - - -  G4 - - - C5 - E5 -  D5 - - - - - . .  C5 - - B4 A4 - - -  F#4 - - - A4 - - -  G4 - - - - - - -  . . . . . . . .`,
+      c: `G2 D3 G3 B3  E3 G3 B3 E4  C3 G3 C4 E4  D3 F#3 A3 D4  B2 F#3 B3 D4  C3 G3 C4 E4  A2 E3 A3 C4  D3 F#3 A3 D4
+          G2 D3 G3 B3  E3 G3 B3 E4  C3 G3 C4 E4  B2 G3 B3 D4  A2 E3 A3 C4  D3 F#3 A3 C4  G2 D3 G3 B3  G2 D3 G3 B3` },
   };
   const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const hz = (n, up = 0) => 440 * 2 ** ((SEMI[n[0]] + (n[1] - 4) * 12 - 9 + up) / 12);
-  for (const k in TUNES) { const u = TUNES[k]; u.a = u.a.split(/\s+/); u.b = u.b.split(/\s+/); u.beat = u.beat.split(/\s+/); }
+  const hz = n => { const [, k, x, o] = n.match(/^([A-G])([b#]?)(\d)$/); return 440 * 2 ** ((SEMI[k] + (x === '#') - (x === 'b') + (o - 4) * 12 - 9) / 12); };
+  for (const k in TUNES) for (const p of ['a', 'c', 'roll']) TUNES[k][p] = TUNES[k][p].trim().split(/\s+/);
   const hold = (row, i) => { let n = 1; while (row[i + n] === '-') n++; return n; };
+
+  // one piano note: a soft strike that mellows and dies away, then the damper falls after `len`
+  function key(f, len, vol, t) {
+    const g = ac.createGain(), lp = ac.createBiquadFilter(), end = t + len + 1.6, v = vol * (.93 + Math.random() * .14);
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(5000, f * 3.5 + 700), t); lp.frequency.setTargetAtTime(f * 1.8 + 250, t, .3);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .018); g.gain.setTargetAtTime(0, t + .018, Math.max(.8, 2.2 - f / 600)); g.gain.setTargetAtTime(0, t + len, .3);
+    for (const cents of [-2.5, 2.5]) { const o = ac.createOscillator(); o.setPeriodicWave(wave); o.frequency.value = f; o.detune.value = cents; o.connect(lp); o.start(t); o.stop(end); }
+    lp.connect(g).connect(muOut);
+  }
 
   function level() { if (ac) muOut.gain.setTargetAtTime(on.music && !held ? 1 : 0, ac.currentTime, .06); }
   function pump() {
     if (!ac || !tune || !on.music || held || ac.state !== 'running') { if (ac) at = Math.max(at, ac.currentTime + .08); return; }
     const u = TUNES[tune]; if (at < ac.currentTime) at = ac.currentTime + .05;
     while (at < ac.currentTime + .3) {
-      const len = 30 / u.bpm / (fast ? 1.3 : 1), i = pos % u.a.length, n = u.a[i], j = i % 8, b = u.beat[j];
-      if (n !== '.' && n !== '-') tone(hz(n), hz(n), len * hold(u.a, i) * .92, u.type, u.lead, 0, muOut, at);
-      if (b !== '.' && b !== '-') { const f = hz(u.b[Math.floor(i / 8)], +b); tone(f, f, len * hold(u.beat, j) * .9, 'triangle', u.bass, 0, muOut, at); }
-      if (u.hat && j % 2) noise(.04, u.hat, 0, muOut, at, 6000);
+      const len = 30 / u.bpm, bar = u.roll.length, i = pos % u.a.length, j = i % bar, n = u.a[i], r = u.roll[j], t = at + Math.random() * .008;
+      if (n !== '.' && n !== '-') key(hz(n), len * hold(u.a, i), u.lead * (j ? .88 : 1), t);
+      if (r !== '.') key(hz(u.c[Math.floor(i / bar) * 4 + +r]), len * (bar - j), u.left * (j ? .8 : 1.15), t); // rings to the end of the bar, like the pedal
       at += len; pos++;
     }
   }
@@ -100,9 +117,8 @@ const Sound = (() => {
     unlock,
     set(o) { on = { ...on, ...o }; if (ac) session(); level(); },
     fx(name) { if (ac && on.sfx) try { FX[name](); } catch { } },
-    music(name, wait = 0) { if (tune !== name) { tune = name; pos = 0; at = ac ? ac.currentTime + .1 + wait : 0; } fast = false; if (!timer) timer = setInterval(pump, 60); },
-    hurry(v) { fast = v; },
+    music(name, wait = 0) { if (tune !== name) { tune = name; pos = 0; at = ac ? ac.currentTime + .1 + wait : 0; } if (!timer) timer = setInterval(pump, 60); },
     hold(v) { held = v; level(); },
-    get state() { return { ctx: ac?.state, tune, pos, fast, held, ...on }; },
+    get state() { return { ctx: ac?.state, tune, pos, held, ...on }; },
   };
 })();

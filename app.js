@@ -173,7 +173,7 @@
     $('opts').innerHTML = [...ord].map((o, k) => `<button class="opt" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(cur.o[o])}</span></button>`).join('');
     $('fb').innerHTML = ''; $('fb').className = ''; $('card').classList.remove('shake', 'pop');
     $('next').hidden = true; $('hint').hidden = false; $('hint').textContent = ord === SAME ? '選一個答案' : '這題做過了，選項順序已更換';
-    beeped = 6; Sound.hurry(false); total = left = run.time * (cur.s ? 2 : 1); $('timer').hidden = !total; live = true; paint();
+    beeped = 6; total = left = run.time * (cur.s ? 2 : 1); $('timer').hidden = !total; live = true; paint();
     scrollTo(0, 0); let at = performance.now(); clearInterval(tick);
     let spent = 0; run.spent = () => spent;
     // short capped steps, so a locked phone or hidden tab does not use up the time
@@ -185,12 +185,12 @@
   }
   function paint() {
     if (!total) { $('secs').textContent = '不計時'; $('secs').className = ''; return; }
-    const low = left <= 10, n = Math.ceil(left); if (low) Sound.hurry(true); if (n > 0 && n <= 5 && n < beeped) { beeped = n; Sound.fx('tick'); }
+    const low = left <= 10, n = Math.ceil(left); if (n > 0 && n <= 5 && n < beeped) { beeped = n; Sound.fx('tick'); }
     $('secs').textContent = `剩 ${Math.max(0, Math.ceil(left))} 秒${cur.s ? '（計算題加倍）' : ''}`; $('secs').className = low ? 'low' : '';
     $('timer').classList.toggle('low', low); $('timer').firstElementChild.style.width = Math.max(0, left / total * 100) + '%';
   }
   function answer(k) { // k: place on screen, -1 when time ran out
-    if (!live) return; live = false; clearInterval(tick); Sound.hurry(false);
+    if (!live) return; live = false; clearInterval(tick);
     const i = run.ans.length, ord = run.ord[cur.id], at = ord.indexOf(cur.a), ok = k === at; run.ans.push({ id: cur.id, pick: k < 0 ? -1 : +ord[k], ok, sec: Math.round(run.spent()) });
     const s = stat[cur.id] || [0, 0, 0, 0]; stat[cur.id] = [s[0] + 1, s[1] + (ok ? 0 : 1), ok ? 1 : 0, NOW(), ord]; save(); record();
     keep('mb.run', run.ans.length < run.ids.length ? parked() : null);
