@@ -245,7 +245,7 @@
     if (shown >= 1) { clearInterval(bar); $('loading').hidden = true; $('enter').hidden = false; $('enter').focus({ preventScroll: true }); }
   }, 50);
   $('enter').onclick = () => { if (!Q.length) return location.reload(); enter(); Sound.fx('start'); };
-  addEventListener('pointerdown', () => { if (entered) Sound.unlock(); });
+  for (const t of ['touchend', 'click', 'keydown']) addEventListener(t, () => { if (entered) Sound.unlock(); }, { capture: true, passive: true });
   (async () => {
     const r = await fetch('questions.json'); if (!r.ok) throw 0;
     let text = ''; const dec = new TextDecoder();

@@ -1,19 +1,42 @@
 // 8-bit sound: short effects and two original looping tunes, all synthesised with Web Audio.
 // Browsers only allow sound after a tap, so unlock() must run inside a click handler.
 const Sound = (() => {
-  let ac, fxOut, muOut, hiss, on = { sfx: true, music: true };
+  let ac, fxOut, muOut, hiss, quiet, on = { sfx: true, music: true };
   let tune = null, pos = 0, at = 0, timer = 0, fast = false, held = false;
 
+  // iPhones mute web sound with the ring/silent switch unless the page asks for media playback.
+  // Newer Safari has audioSession for that; older ones need a real <audio> element playing (here: silence).
+  function session() {
+    const any = on.sfx || on.music;
+    try {
+      if (navigator.audioSession) { navigator.audioSession.type = any ? 'playback' : 'auto'; return; }
+      if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
+      if (!quiet) {
+        const n = 4000, v = new DataView(new ArrayBuffer(44 + n)), w = (p, s) => [...s].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+        w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+        for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+        quiet = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); quiet.loop = true;
+      }
+      if (any && !document.hidden) quiet.play().catch(() => { }); else quiet.pause();
+    } catch { }
+  }
+  const wake = () => { if (ac && ac.state !== 'running') ac.resume().catch(() => { }); }; // iOS also has an "interrupted" state, e.g. after a call
+
   function unlock() {
+    session();
     try {
       if (!ac) {
         ac = new (window.AudioContext || window.webkitAudioContext)();
-        fxOut = ac.createGain(); fxOut.gain.value = .9; fxOut.connect(ac.destination);
-        muOut = ac.createGain(); muOut.gain.value = 0; muOut.connect(ac.destination);
+        // louder for phone speakers; the compressor keeps stacked notes from clipping
+        const boost = ac.createGain(), limit = ac.createDynamicsCompressor(); boost.gain.value = 2.6; limit.threshold.value = -10; limit.ratio.value = 12; limit.attack.value = .002; limit.release.value = .12;
+        boost.connect(limit).connect(ac.destination);
+        fxOut = ac.createGain(); fxOut.gain.value = 1; fxOut.connect(boost);
+        muOut = ac.createGain(); muOut.gain.value = 0; muOut.connect(boost);
         hiss = ac.createBuffer(1, ac.sampleRate / 2, ac.sampleRate);
         const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
-      ac.resume(); level();
+      wake(); level();
     } catch { ac = null; }
   }
 
@@ -71,11 +94,11 @@ const Sound = (() => {
       at += len; pos++;
     }
   }
-  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : wake(); if (quiet) session(); });
 
   return {
     unlock,
-    set(o) { on = { ...on, ...o }; level(); },
+    set(o) { on = { ...on, ...o }; if (ac) session(); level(); },
     fx(name) { if (ac && on.sfx) try { FX[name](); } catch { } },
     music(name, wait = 0) { if (tune !== name) { tune = name; pos = 0; at = ac ? ac.currentTime + .1 + wait : 0; } fast = false; if (!timer) timer = setInterval(pump, 60); },
     hurry(v) { fast = v; },
