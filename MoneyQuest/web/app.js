@@ -51,11 +51,12 @@
   const cfg = Object.assign({ ch: [4], pool: 'all', count: 20, time: 60, order: 'rand', sfx: true, music: true }, load('mb.cfg', {}));
   let stat = load('mb.stat', {}); // id -> [answered, wrong, lastWasRight, timestamp, option order shown last]
   let log = load('mb.log', []); // newest first: {k, at, all, n, ok, sec, late, tag, ch, miss: [[id, pick, order]]}
+  let wiped = load('mb.wiped', 0); // when progress was last cleared; older answers from other devices stay gone
   let doc = null, saving = false, dirty = false;
   async function push() {
     if (!doc || saving) { dirty = true; return; }
     saving = true; dirty = false;
-    try { await doc.set({ stat }); } catch { }
+    try { await doc.set({ stat, wiped }); } catch { }
     saving = false; if (dirty) push();
   }
   let pushT; const save = () => { keep('mb.stat', stat); clearTimeout(pushT); pushT = setTimeout(push, 2500); };
@@ -65,9 +66,10 @@
       const id = await user.id(); if (!id) return;
       const d = db.doc(`data/users/${id}/progress`), snap = await d.get();
       if (!snap.exists && snap.metadata?.fromCache) return;
-      const far = snap.exists ? snap.data().stat || {} : {};
-      let mine = false;
+      const kept = snap.exists ? snap.data() : {}, far = kept.stat || {}; let mine = wiped > (kept.wiped || 0);
+      wiped = Math.max(wiped, kept.wiped || 0); keep('mb.wiped', wiped);
       const all = { ...far }; for (const k in stat) if (!all[k] || stat[k][3] > all[k][3]) { all[k] = stat[k]; mine = true; }
+      for (const k in all) if (all[k][3] <= wiped) delete all[k];
       stat = all; keep('mb.stat', stat); doc = d; if (mine || dirty) push(); if (!$('home').hidden) home();
     } catch { }
   }
@@ -117,7 +119,7 @@
     const s = load('mb.run', null); $('resume').hidden = !(s && Q.length);
     if (s) $('resumeText').innerHTML = `<b>上次還沒闖完</b><br>已做 ${s.ans.length}／${s.ids.length} 題`;
     $('logText').innerHTML = log.length ? `<b>測驗紀錄</b><br>已保存 ${log.length} 輪，最近一輪答對 ${log[0].ok}／${log[0].n} 題` : '<b>測驗紀錄</b><br>開始作答後，每一輪都會保存在這裡';
-    $('logGo').disabled = !log.length;
+    $('logGo').disabled = !log.length && !Object.keys(stat).length;
     // weakest topics so far
     const g = group(Object.keys(stat).filter(id => byId[id]).map(id => ({ id, ok: !!stat[id][2] }))).filter(x => x.bad).slice(0, 3);
     $('lifeBox').hidden = !g.length; $('life').innerHTML = g.map(weakHTML).join('');
@@ -256,14 +258,34 @@
   }
   const when = t => { const d = new Date(t), two = n => String(n).padStart(2, '0'); return `${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '/'}${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
   function logPage() {
-    $('rounds').innerHTML = log.map(r => { const pct = Math.round(r.ok / r.n * 100); return `<details class="box round" data-r="${r.k}"><summary><span class="num">${pct}</span><span><b>${when(r.at)}</b><small>${r.ch.length === 4 ? '四章混合' : `CH ${[...r.ch].join('、')}`}${r.tag ? `，${esc(r.tag)}` : ''}</small><small>答對 ${r.ok}／${r.n} 題${r.miss.length ? `，錯 ${r.miss.length} 題` : ''}${r.n < r.all ? `（共 ${r.all} 題，沒做完）` : ''}</small></span></summary><div></div></details>`; }).join('');
+    $('rounds').innerHTML = log.map(r => { const pct = Math.round(r.ok / r.n * 100); return `<details class="box round" data-r="${r.k}"><summary><span class="num">${pct}</span><span><b>${when(r.at)}</b><small>${r.ch.length === 4 ? '四章混合' : `CH ${[...r.ch].join('、')}`}${r.tag ? `，${esc(r.tag)}` : ''}</small><small>答對 ${r.ok}／${r.n} 題${r.miss.length ? `，錯 ${r.miss.length} 題` : ''}${r.n < r.all ? `（共 ${r.all} 題，沒做完）` : ''}</small></span></summary><div></div></details>`; }).join('') || '<p class="box panel">還沒有測驗紀錄。開始作答後，每一輪都會保存在這裡。</p>';
+    $('wipeLog').hidden = !log.length; $('wipeAll').disabled = !log.length && !Object.keys(stat).length;
     show('log');
   }
   $('rounds').addEventListener('toggle', e => { // fill a round in when it is first opened
     const d = e.target.closest('.round'); if (e.target !== d || !d.open || d.lastElementChild.innerHTML) return;
     const r = log.find(x => x.k === +d.dataset.r), miss = r.miss.filter(m => byId[m[0]]);
-    d.lastElementChild.innerHTML = `<p class="facts"><span>平均每題 ${Math.round(r.sec / r.n)} 秒</span>${r.late ? `<span>超時 ${r.late} 題</span>` : ''}</p>` + (miss.length ? `<button class="btn" data-redo>重做這 ${miss.length} 題</button>${miss.map(m => missHTML(...m)).join('')}` : '<p>這一輪全部答對，沒有錯題。</p>');
+    d.lastElementChild.innerHTML = `<p class="facts"><span>平均每題 ${Math.round(r.sec / r.n)} 秒</span>${r.late ? `<span>超時 ${r.late} 題</span>` : ''}</p>` + (miss.length ? `<button class="btn" data-redo>重做這 ${miss.length} 題</button>${miss.map(m => missHTML(...m)).join('')}` : '<p>這一輪全部答對，沒有錯題。</p>') + '<button class="mini del" data-del>刪除這一輪</button>';
   }, true);
+  const sure = (title, text, label) => new Promise(done => { // asks first: nothing deleted here can be brought back
+    const d = $('sure'); $('sureTitle').textContent = title; $('sureText').textContent = text; $('sureYes').textContent = label;
+    d.returnValue = ''; d.onclose = () => done(d.returnValue === 'yes'); d.showModal(); $('sureNo').focus();
+  });
+  $('sureYes').onclick = () => $('sure').close('yes'); $('sureNo').onclick = () => $('sure').close('');
+  const open = k => { const s = load('mb.run', null); return s && (k == null || s.k === k); }; // an unfinished round would save itself again
+  $('rounds').addEventListener('click', async e => {
+    const b = e.target.closest('[data-del]'); if (!b) return; const r = log.find(x => x.k === +b.closest('.round').dataset.r);
+    if (!await sure('刪除這一輪？', `${when(r.at)}，答對 ${r.ok}／${r.n} 題。${open(r.k) ? '這一輪還沒做完，刪除後也不能繼續。' : ''}刪除後無法復原，錯題本和答對進度不受影響。`, '刪除')) return;
+    if (open(r.k)) keep('mb.run', null); log = log.filter(x => x.k !== r.k); keep('mb.log', log); logPage();
+  });
+  $('wipeLog').onclick = async () => {
+    if (!await sure('清除全部測驗紀錄？', `會刪除 ${log.length} 輪紀錄${open() ? '，還沒做完的那一輪也不能繼續' : ''}。刪除後無法復原，錯題本和答對進度會保留。`, '全部清除')) return;
+    keep('mb.run', null); log = []; keep('mb.log', null); logPage();
+  };
+  $('wipeAll').onclick = async () => {
+    if (!await sure('全部從頭開始？', '測驗紀錄、錯題本和各章答對進度都會刪除，無法復原。', '全部刪除')) return;
+    keep('mb.run', null); log = []; keep('mb.log', null); stat = {}; wiped = NOW(); keep('mb.wiped', wiped); cfg.pool = 'all'; save(); logPage();
+  };
   $('rounds').onclick = e => { const b = e.target.closest('[data-redo]'); if (!b) return; const r = log.find(x => x.k === +b.closest('.round').dataset.r); launch(r.miss.map(m => byId[m[0]]).filter(Boolean), false, '重做錯題'); };
   $('logGo').onclick = $('toLog').onclick = () => { logPage(); Sound.fx('tap'); };
   $('logBack').onclick = () => { show('home'); home(); Sound.fx('tap'); };
