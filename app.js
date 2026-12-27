@@ -49,7 +49,8 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   const cfg = Object.assign({ ch: [4], pool: 'all', count: 20, time: 60, order: 'rand', sfx: true, music: true }, load('mb.cfg', {}));
-  let stat = load('mb.stat', {}); // id -> [answered, wrong, lastWasRight, timestamp]
+  let stat = load('mb.stat', {}); // id -> [answered, wrong, lastWasRight, timestamp, option order shown last]
+  let log = load('mb.log', []); // newest first: {k, at, all, n, ok, sec, late, tag, ch, miss: [[id, pick, order]]}
   let doc = null, saving = false, dirty = false;
   async function push() {
     if (!doc || saving) { dirty = true; return; }
@@ -83,8 +84,8 @@
   let view = 'home';
   function show(v) {
     view = v;
-    for (const k in scene) { $(k).hidden = k !== v; if (k !== v) scene[k].stop(); }
-    scrollTo(0, 0); scene[v].start(); Sound.hold(false); Sound.music(v === 'quiz' ? 'quiz' : 'home', v === 'result' ? 1.6 : 0);
+    for (const k of ['home', 'quiz', 'result', 'log']) { $(k).hidden = k !== v; if (k !== v) scene[k]?.stop(); }
+    scrollTo(0, 0); scene[v]?.start(); Sound.hold(false); Sound.music(v === 'quiz' ? 'quiz' : 'home', v === 'result' ? 1.6 : 0);
   }
 
   /* ---------- home ---------- */
@@ -115,6 +116,8 @@
     }
     const s = load('mb.run', null); $('resume').hidden = !(s && Q.length);
     if (s) $('resumeText').innerHTML = `<b>上次還沒闖完</b><br>已做 ${s.ans.length}／${s.ids.length} 題`;
+    $('logText').innerHTML = log.length ? `<b>測驗紀錄</b><br>已保存 ${log.length} 輪，最近一輪答對 ${log[0].ok}／${log[0].n} 題` : '<b>測驗紀錄</b><br>開始作答後，每一輪都會保存在這裡';
+    $('logGo').disabled = !log.length;
     // weakest topics so far
     const g = group(Object.keys(stat).filter(id => byId[id]).map(id => ({ id, ok: !!stat[id][2] }))).filter(x => x.bad).slice(0, 3);
     $('lifeBox').hidden = !g.length; $('life').innerHTML = g.map(weakHTML).join('');
@@ -133,17 +136,29 @@
   $('resumeGo').onclick = () => { const s = load('mb.run', null); if (s) begin(s); };
 
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  function launch(list, seq) { if (!list.length) return; const ids = list.map(q => q.id); begin({ ids: seq ? ids : shuffle(ids), ans: [], time: cfg.time }); }
+  // Option order is a string such as "2013": place on screen -> original option. New questions keep the
+  // handout's order; a repeated one gets a new order in which the right answer moves to another letter.
+  const SAME = '0123';
+  function order(q) {
+    if (!stat[q.id]) return SAME;
+    const last = stat[q.id][4] || SAME, pin = q.o[3].startsWith('以上'); let o; // "all of the above" stays last
+    do o = shuffle([0, 1, 2, 3].slice(0, pin ? 3 : 4)).join('') + (pin ? 3 : ''); while (o.indexOf(q.a) === last.indexOf(q.a));
+    return o;
+  }
+  const letter = (o, k) => 'ABCD'[o.indexOf(k)];
+  function launch(list, seq, tag) { if (!list.length) return; const ids = list.map(q => q.id); begin({ ids: seq ? ids : shuffle(ids), ans: [], time: cfg.time, tag }); }
   function startRun() {
     let l = pool(cfg.pool); if (cfg.order === 'rand') l = shuffle(l.slice()); if (cfg.count) l = l.slice(0, cfg.count);
-    launch(l, true);
+    launch(l, true, { new: '沒做過的', miss: '錯題本' }[cfg.pool]);
   }
   $('start').onclick = startRun;
 
   /* ---------- quiz ---------- */
   let beeped = 6, run, cur, left, total, live = false, paused = false, tick;
-  function begin(s) { // s = {ids, ans:[{id, pick, ok, sec}], time}
-    s.ids = s.ids.filter(id => byId[id]); run = s;
+  const parked = () => ({ k: run.k, ids: run.ids, ans: run.ans, time: run.time, ord: run.ord, tag: run.tag });
+  function begin(s) { // s = {k, ids, ans:[{id, pick (original option), ok, sec}], time, ord:{id: order}, tag}
+    s.ids = s.ids.filter(id => byId[id]); run = s; run.k ||= NOW(); run.ord ||= {};
+    run.ids.forEach((id, i) => { run.ord[id] ||= i < run.ans.length ? SAME : order(byId[id]); });
     if (run.ans.length >= run.ids.length) return finish();
     show('quiz'); Sound.fx('start'); scene.quiz.reset(run.ids.length, run.ans.map(a => a.ok)); scene.quiz.start(run.ids.length); ask();
   }
@@ -152,9 +167,10 @@
     $('prog').textContent = `${i + 1}/${run.ids.length}`; $('coins').textContent = run.ans.filter(a => a.ok).length;
     $('where').textContent = `第 ${'四五六七'[cur.id[0] - 4]}章　第 ${cur.id.slice(2)} 題`;
     $('stem').textContent = cur.q;
-    $('opts').innerHTML = cur.o.map((o, k) => `<button class="opt" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(o)}</span></button>`).join('');
+    const ord = run.ord[cur.id];
+    $('opts').innerHTML = [...ord].map((o, k) => `<button class="opt" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(cur.o[o])}</span></button>`).join('');
     $('fb').innerHTML = ''; $('fb').className = ''; $('card').classList.remove('shake', 'pop');
-    $('next').hidden = true; $('hint').hidden = false; $('hint').textContent = '選一個答案';
+    $('next').hidden = true; $('hint').hidden = false; $('hint').textContent = ord === SAME ? '選一個答案' : '這題做過了，選項順序已更換';
     beeped = 6; Sound.hurry(false); total = left = run.time * (cur.s ? 2 : 1); $('timer').hidden = !total; live = true; paint();
     scrollTo(0, 0); let at = performance.now(); clearInterval(tick);
     let spent = 0; run.spent = () => spent;
@@ -171,32 +187,34 @@
     $('secs').textContent = `剩 ${Math.max(0, Math.ceil(left))} 秒${cur.s ? '（計算題加倍）' : ''}`; $('secs').className = low ? 'low' : '';
     $('timer').classList.toggle('low', low); $('timer').firstElementChild.style.width = Math.max(0, left / total * 100) + '%';
   }
-  function answer(k) {
+  function answer(k) { // k: place on screen, -1 when time ran out
     if (!live) return; live = false; clearInterval(tick); Sound.hurry(false);
-    const i = run.ans.length, ok = k === cur.a; run.ans.push({ id: cur.id, pick: k, ok, sec: Math.round(run.spent()) });
-    const s = stat[cur.id] || [0, 0, 0, 0]; stat[cur.id] = [s[0] + 1, s[1] + (ok ? 0 : 1), ok ? 1 : 0, NOW()]; save();
-    keep('mb.run', run.ans.length < run.ids.length ? { ids: run.ids, ans: run.ans, time: run.time } : null);
+    const i = run.ans.length, ord = run.ord[cur.id], at = ord.indexOf(cur.a), ok = k === at; run.ans.push({ id: cur.id, pick: k < 0 ? -1 : +ord[k], ok, sec: Math.round(run.spent()) });
+    const s = stat[cur.id] || [0, 0, 0, 0]; stat[cur.id] = [s[0] + 1, s[1] + (ok ? 0 : 1), ok ? 1 : 0, NOW(), ord]; save(); record();
+    keep('mb.run', run.ans.length < run.ids.length ? parked() : null);
     $('opts').querySelectorAll('button').forEach((b, j) => {
-      b.disabled = true; const right = j === cur.a, mine = j === k;
+      b.disabled = true; const right = j === at, mine = j === k;
       b.classList.add(right ? 'right' : mine ? 'wrong' : 'dim');
       if (right || mine) b.insertAdjacentHTML('beforeend', `<em>${right ? '✓ 正確答案' : '✗ 你選的'}</em>`);
     });
     let streak = 0; for (let j = i; j >= 0 && run.ans[j].ok; j--) streak++;
     $('fb').className = `fb ${ok ? 'ok' : 'no'}`;
-    $('fb').innerHTML = `<h3>${ok ? (streak > 2 ? `答對了，連對 ${streak} 題！` : '答對了！') : k < 0 ? `時間到，答案是 ${'ABCD'[cur.a]}` : `答錯了，答案是 ${'ABCD'[cur.a]}`}</h3>${why(cur)}`;
+    $('fb').innerHTML = `<h3>${ok ? (streak > 2 ? `答對了，連對 ${streak} 題！` : '答對了！') : k < 0 ? `時間到，答案是 ${'ABCD'[at]}` : `答錯了，答案是 ${'ABCD'[at]}`}</h3>${why(cur, ord)}`;
     if (ok) { scene.quiz.hit(i); $('card').classList.add('pop'); $('coins').textContent = run.ans.filter(a => a.ok).length; Sound.fx(streak > 2 ? 'streak' : 'right'); }
     else { scene.quiz.miss(i); $('card').classList.add('shake'); Sound.fx(k < 0 ? 'timeup' : 'wrong'); }
     $('hint').hidden = true; $('next').hidden = false; $('next').textContent = run.ans.length < run.ids.length ? '下一題' : '看結果';
     $('next').focus({ preventScroll: true });
     if (!ok) setTimeout(() => { const r = $('fb').getBoundingClientRect(), max = innerHeight - 110; if (r.bottom > max && view === 'quiz') scrollBy({ top: Math.min(r.bottom - max, r.top - 90), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 450);
   }
-  const why = q => `<p>${esc(q.e)}</p>${q.s ? `<p class="calc"><b>算式</b>　${esc(q.s)}</p>` : ''}<p class="ref">複習：${pages(q.p)}</p>`;
+  // explanations name options as (A)(C); point them at the letters shown on screen
+  const relabel = (t, o) => t.replace(/(?:\([A-D]\))+/g, m => [...m.matchAll(/[A-D]/g)].map(x => letter(o, 'ABCD'.indexOf(x[0]))).sort().map(x => `(${x})`).join(''));
+  const why = (q, o) => `<p>${esc(relabel(q.e, o))}</p>${q.s ? `<p class="calc"><b>算式</b>　${esc(q.s)}</p>` : ''}<p class="ref">複習：${pages(q.p)}</p>`;
   $('opts').onclick = e => { const b = e.target.closest('.opt'); if (b && !paused) answer(+b.dataset.k); };
   $('next').onclick = () => { if (live) return; if (run.ans.length < run.ids.length) { scene.quiz.go(run.ans.length); Sound.fx('step'); ask(); } else finish(); };
   function pause(on) { if (on) Sound.fx('pause'); Sound.hold(on); paused = on; $('paused').hidden = !on; if (on) $('unpause').focus(); }
   $('pause').onclick = () => pause(true); $('unpause').onclick = () => pause(false);
   $('finish').onclick = () => { pause(false); clearInterval(tick); live = false; keep('mb.run', null); run.ans.length ? finish() : (show('home'), home()); };
-  $('leave').onclick = () => { pause(false); clearInterval(tick); live = false; if (run.ans.length < run.ids.length) keep('mb.run', { ids: run.ids, ans: run.ans, time: run.time }); show('home'); home(); };
+  $('leave').onclick = () => { pause(false); clearInterval(tick); live = false; if (run.ans.length < run.ids.length) keep('mb.run', parked()); show('home'); home(); };
   addEventListener('keydown', e => {
     if (view !== 'quiz' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Escape') return pause(!paused);
@@ -210,6 +228,7 @@
     return Object.values(m).sort((a, b) => b.bad / b.n * Math.sqrt(b.bad) - a.bad / a.n * Math.sqrt(a.bad) || b.bad - a.bad);
   }
   const weakHTML = g => { const [name, , tip] = TOPIC[g.t]; return `<div class="weak"><h3>CH ${g.t[0]}　${name}</h3><div class="row"><span class="bar" aria-hidden="true"><span style="width:${g.bad / g.n * 100}%"></span></span><small>錯 ${g.bad}／${g.n} 題</small></div><p class="ref">複習：${pages([...g.p].sort((a, b) => a - b))}</p><p>${tip}</p><button class="mini" data-t="${g.t}">只練這個主題</button></div>`; };
+  const missHTML = (id, pick, o) => { const q = byId[id]; return `<details><summary>${q.id.replace('-', '－')}　${esc(q.q)}</summary><p>${pick < 0 ? '時間到，沒有作答' : `你選 (${letter(o, pick)}) ${esc(q.o[pick])}`}</p><p><b>正確答案 (${letter(o, q.a)}) ${esc(q.o[q.a])}</b></p>${why(q, o)}</details>`; };
   function finish() {
     keep('mb.run', null); const A = run.ans, n = A.length, ok = A.filter(a => a.ok).length, pct = Math.round(ok / n * 100), miss = A.filter(a => !a.ok);
     let best = 0, c = 0; for (const a of A) { c = a.ok ? c + 1 : 0; best = Math.max(best, c); }
@@ -220,14 +239,34 @@
     $('weakTitle').textContent = bad.length ? '需要加強的地方' : '這一輪沒有弱點';
     $('weak').innerHTML = bad.map(weakHTML).join('') + (good.length ? `<p style="margin-top:8px"><b>這一輪全對的主題：</b>${good.map(x => TOPIC[x.t][0]).join('、')}</p>` : '');
     $('missBox').hidden = !miss.length; $('redo').disabled = !miss.length; $('missTitle').textContent = `錯題回顧（${miss.length} 題）`;
-    $('miss').innerHTML = miss.map(a => { const q = byId[a.id]; return `<details><summary>${q.id.replace('-', '－')}　${esc(q.q)}</summary><p>${a.pick < 0 ? '時間到，沒有作答' : `你選 (${'ABCD'[a.pick]}) ${esc(q.o[a.pick])}`}</p><p><b>正確答案 (${'ABCD'[q.a]}) ${esc(q.o[q.a])}</b></p>${why(q)}</details>`; }).join('');
+    $('miss').innerHTML = miss.map(a => missHTML(a.id, a.pick, run.ord[a.id])).join('');
     Sound.fx(pct >= 60 ? 'win' : 'lose');
   }
-  const drill = e => { const b = e.target.closest('[data-t]'); if (b) launch(Q.filter(q => q.t === b.dataset.t)); };
+  const drill = e => { const b = e.target.closest('[data-t]'); if (b) launch(Q.filter(q => q.t === b.dataset.t), false, `主題：${TOPIC[b.dataset.t][0]}`); };
   $('weak').onclick = drill; $('life').onclick = drill;
-  $('redo').onclick = () => launch(run.ans.filter(a => !a.ok).map(a => byId[a.id]));
+  $('redo').onclick = () => launch(run.ans.filter(a => !a.ok).map(a => byId[a.id]), false, '重做錯題');
   $('again').onclick = () => { if (!pool(cfg.pool).length) cfg.pool = 'all'; startRun(); };
   $('toHome').onclick = () => { show('home'); home(); };
+
+  /* ---------- past rounds ---------- */
+  // Saved after every answer, so a round that was never finished keeps its mistakes too.
+  function record() {
+    const A = run.ans, e = { k: run.k, at: NOW(), all: run.ids.length, n: A.length, ok: A.filter(a => a.ok).length, sec: A.reduce((s, a) => s + a.sec, 0), late: A.filter(a => a.pick < 0).length, tag: run.tag || '', ch: [...new Set(run.ids.map(id => id[0]))].sort().join(''), miss: A.filter(a => !a.ok).map(a => [a.id, a.pick, run.ord[a.id]]) };
+    log = [e, ...log.filter(x => x.k !== e.k)].slice(0, 200); keep('mb.log', log);
+  }
+  const when = t => { const d = new Date(t), two = n => String(n).padStart(2, '0'); return `${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '/'}${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+  function logPage() {
+    $('rounds').innerHTML = log.map(r => { const pct = Math.round(r.ok / r.n * 100); return `<details class="box round" data-r="${r.k}"><summary><span class="num">${pct}</span><span><b>${when(r.at)}</b><small>${r.ch.length === 4 ? '四章混合' : `CH ${[...r.ch].join('、')}`}${r.tag ? `，${esc(r.tag)}` : ''}</small><small>答對 ${r.ok}／${r.n} 題${r.miss.length ? `，錯 ${r.miss.length} 題` : ''}${r.n < r.all ? `（共 ${r.all} 題，沒做完）` : ''}</small></span></summary><div></div></details>`; }).join('');
+    show('log');
+  }
+  $('rounds').addEventListener('toggle', e => { // fill a round in when it is first opened
+    const d = e.target.closest('.round'); if (e.target !== d || !d.open || d.lastElementChild.innerHTML) return;
+    const r = log.find(x => x.k === +d.dataset.r), miss = r.miss.filter(m => byId[m[0]]);
+    d.lastElementChild.innerHTML = `<p class="facts"><span>平均每題 ${Math.round(r.sec / r.n)} 秒</span>${r.late ? `<span>超時 ${r.late} 題</span>` : ''}</p>` + (miss.length ? `<button class="btn" data-redo>重做這 ${miss.length} 題</button>${miss.map(m => missHTML(...m)).join('')}` : '<p>這一輪全部答對，沒有錯題。</p>');
+  }, true);
+  $('rounds').onclick = e => { const b = e.target.closest('[data-redo]'); if (!b) return; const r = log.find(x => x.k === +b.closest('.round').dataset.r); launch(r.miss.map(m => byId[m[0]]).filter(Boolean), false, '重做錯題'); };
+  $('logGo').onclick = $('toLog').onclick = () => { logPage(); Sound.fx('tap'); };
+  $('logBack').onclick = () => { show('home'); home(); Sound.fx('tap'); };
 
   /* ---------- boot: loading screen ---------- */
   const intro = Scene.make($('intro'), 'load'); intro.start(); audioUI(); home();
