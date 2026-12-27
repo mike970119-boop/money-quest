@@ -258,14 +258,14 @@
   }
   const when = t => { const d = new Date(t), two = n => String(n).padStart(2, '0'); return `${d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '/'}${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
   function logPage() {
-    $('rounds').innerHTML = log.map(r => { const pct = Math.round(r.ok / r.n * 100); return `<details class="box round" data-r="${r.k}"><summary><span class="num">${pct}</span><span><b>${when(r.at)}</b><small>${r.ch.length === 4 ? '四章混合' : `CH ${[...r.ch].join('、')}`}${r.tag ? `，${esc(r.tag)}` : ''}</small><small>答對 ${r.ok}／${r.n} 題${r.miss.length ? `，錯 ${r.miss.length} 題` : ''}${r.n < r.all ? `（共 ${r.all} 題，沒做完）` : ''}</small></span></summary><div></div></details>`; }).join('') || '<p class="box panel">還沒有測驗紀錄。開始作答後，每一輪都會保存在這裡。</p>';
+    $('rounds').innerHTML = log.map(r => { const pct = Math.round(r.ok / r.n * 100); return `<details class="box round" data-r="${r.k}"><summary><span class="num">${pct}</span><span><b>${when(r.at)}</b><small>${r.ch.length === 4 ? '四章混合' : `CH ${[...r.ch].join('、')}`}${r.tag ? `，${esc(r.tag)}` : ''}</small><small>答對 ${r.ok}／${r.n} 題${r.miss.length ? `，錯 ${r.miss.length} 題` : ''}${r.n < r.all ? `（共 ${r.all} 題，沒做完）` : ''}</small></span><button class="mini del" data-del aria-label="刪除 ${when(r.at)} 這一輪">刪除</button></summary><div></div></details>`; }).join('') || '<p class="box panel">還沒有測驗紀錄。開始作答後，每一輪都會保存在這裡。</p>';
     $('wipeLog').hidden = !log.length; $('wipeAll').disabled = !log.length && !Object.keys(stat).length;
     show('log');
   }
   $('rounds').addEventListener('toggle', e => { // fill a round in when it is first opened
     const d = e.target.closest('.round'); if (e.target !== d || !d.open || d.lastElementChild.innerHTML) return;
     const r = log.find(x => x.k === +d.dataset.r), miss = r.miss.filter(m => byId[m[0]]);
-    d.lastElementChild.innerHTML = `<p class="facts"><span>平均每題 ${Math.round(r.sec / r.n)} 秒</span>${r.late ? `<span>超時 ${r.late} 題</span>` : ''}</p>` + (miss.length ? `<button class="btn" data-redo>重做這 ${miss.length} 題</button>${miss.map(m => missHTML(...m)).join('')}` : '<p>這一輪全部答對，沒有錯題。</p>') + '<button class="mini del" data-del>刪除這一輪</button>';
+    d.lastElementChild.innerHTML = `<p class="facts"><span>平均每題 ${Math.round(r.sec / r.n)} 秒</span>${r.late ? `<span>超時 ${r.late} 題</span>` : ''}</p>` + (miss.length ? `<button class="btn" data-redo>重做這 ${miss.length} 題</button>${miss.map(m => missHTML(...m)).join('')}` : '<p>這一輪全部答對，沒有錯題。</p>');
   }, true);
   const sure = (title, text, label) => new Promise(done => { // asks first: nothing deleted here can be brought back
     const d = $('sure'); $('sureTitle').textContent = title; $('sureText').textContent = text; $('sureYes').textContent = label;
@@ -274,7 +274,7 @@
   $('sureYes').onclick = () => $('sure').close('yes'); $('sureNo').onclick = () => $('sure').close('');
   const open = k => { const s = load('mb.run', null); return s && (k == null || s.k === k); }; // an unfinished round would save itself again
   $('rounds').addEventListener('click', async e => {
-    const b = e.target.closest('[data-del]'); if (!b) return; const r = log.find(x => x.k === +b.closest('.round').dataset.r);
+    const b = e.target.closest('[data-del]'); if (!b) return; e.preventDefault(); const r = log.find(x => x.k === +b.closest('.round').dataset.r);
     if (!await sure('刪除這一輪？', `${when(r.at)}，答對 ${r.ok}／${r.n} 題。${open(r.k) ? '這一輪還沒做完，刪除後也不能繼續。' : ''}刪除後無法復原，錯題本和答對進度不受影響。`, '刪除')) return;
     if (open(r.k)) keep('mb.run', null); log = log.filter(x => x.k !== r.k); keep('mb.log', log); logPage();
   });
