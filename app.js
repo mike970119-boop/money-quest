@@ -311,7 +311,7 @@
     const r = await fetch('questions.json'); if (!r.ok) throw 0;
     let text = ''; const dec = new TextDecoder();
     if (r.body) { const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; text += dec.decode(value, { stream: true }); } text += dec.decode(); } else text = await r.text();
-    Q = JSON.parse(text); byId = Object.fromEntries(Q.map(q => [q.id, q])); ready = true; home(); if (window.claude?.use) cloud();
+    Q = JSON.parse(text); byId = Object.fromEntries(Q.map(q => [q.id, q])); ready = true; home(); Sound.load(); if (window.claude?.use) cloud();
     // after a republish reloads the page, drop back into the round that was open
     const hot = window.claude?.hot, back = d => { const s = load('mb.run', null); if (d?.view === 'quiz' && s && !entered) { enter(); begin(s); } };
     hot?.snapshot?.(() => ({ view })); hot?.ready ? hot.ready(back) : back(hot?.data);

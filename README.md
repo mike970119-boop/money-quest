@@ -11,5 +11,9 @@
 
 ## 檔案
 
-- `index.html`、`app.js`、`scene.js`、`audio.js`、`questions.json`：網頁版，不需要安裝或編譯
+- `index.html`、`app.js`、`scene.js`、`audio.js`、`questions.json`、`piano.mp4`：網頁版，不需要安裝或編譯
 - `MoneyQuest/`：iPhone App 專案，用 Xcode 開啟 `MoneyQuest.xcodeproj`
+
+## 素材
+
+鋼琴錄音取自 [Salamander Grand Piano](https://sfzinstruments.github.io/pianos/salamander)，作者 Alexander Holm，授權 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。`piano.mp4` 經過剪短、調整音量並合併成單一檔案。配樂旋律為原創。
