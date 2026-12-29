@@ -158,38 +158,78 @@
 
   /* ---------- Gloria: watches every answer from the side of the stage ---------- */
   const Gloria = (() => {
-    const who = $('gloria'), bread = $('bread'); let moves = [], waits = [];
-    for (const f of ['gloria.png', 'bread.png']) new Image().src = f;
+    const who = $('gloria'), big = $('big'), bread = $('bread'); let moves = [], waits = [];
+    const art = ['gloria-moves.png', 'gloria-show.png', 'bread.png'].map(f => { const m = new Image(); m.src = f; m.decode?.().catch(() => {}); return m; });
     const later = (f, ms) => waits.push(setTimeout(f, ms)), move = (el, ...a) => { const m = el.animate(...a); moves.push(m); return m; };
     function ready() { // sandwich back in hand
       waits.forEach(clearTimeout); moves.forEach(m => m.cancel()); waits = []; moves = [];
-      who.classList.remove('empty'); $('say').hidden = true; bread.hidden = true; document.querySelectorAll('.crumb').forEach(c => c.remove());
+      who.className = ''; big.style.backgroundPositionX = ''; $('say').hidden = $('shout').hidden = $('dash').hidden = bread.hidden = true; document.querySelectorAll('.crumb').forEach(c => c.remove());
     }
-    function praise() {
-      ready(); $('say').hidden = false; if (quick) return;
-      move($('say'), [{ transform: 'scale(0)' }, { transform: 'scale(1.15)', offset: .7 }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
-      move(who, [0, -12, 0, -6, 0].map(y => ({ transform: `translateY(${y}px)` })), { duration: 520, easing: 'ease-out' });
+    // where she stands (corner, half size of the big drawing) and right in front of the player
+    const corner = () => { const h = who.getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, .5]; };
+    const near = () => { const k = innerHeight * 1.35 / 270; return [innerWidth / 2 - 150 * k * .02, innerHeight * .1 + 135 * k, k]; };
+    const pose = ([x, y, k], turn = 0) => `translate(${x}px,${y}px) rotate(${turn}deg) scale(${k})`;
+    function rush(there, b = near()) { // leans back, then runs at the player, growing as she comes
+      const a = corner(), steps = [{ transform: pose(a) }, { transform: pose([a[0] + 5, a[1] + 4, .44], 7), offset: .2 }];
+      for (let i = 1; i <= 12; i++) {
+        const p = i / 12, z = p ** 2.4, hop = Math.abs(Math.sin(p * Math.PI * 3)) * 14 * (1 - p * .5);
+        steps.push({ transform: pose([a[0] + (b[0] - a[0]) * p ** 1.5, a[1] + (b[1] - a[1]) * z - hop, a[2] + (b[2] - a[2]) * z], i === 12 ? 0 : Math.sin(p * Math.PI * 6) * 5), offset: .2 + p * .8 });
+      }
+      who.className = 'away'; $('dash').hidden = false; big.className = 'run';
+      move($('lines'), [{ opacity: 0 }, { opacity: 0, offset: .25 }, { opacity: 1 }], { duration: 600, fill: 'forwards' });
+      move(big, steps, { duration: 600, fill: 'forwards' });
+      later(() => { move(big, [{ transform: pose([b[0], b[1], b[2] * 1.06]) }, { transform: pose(b) }], { duration: 140, easing: 'ease-out', fill: 'forwards' }); there(b); }, 600);
+    }
+    function back(after) { // shrinks away into her corner
+      const b = near(), a = corner(); $('shout').hidden = true; big.style.backgroundPositionX = ''; big.className = after ? 'run empty' : 'run';
+      move($('lines'), [{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+      move(big, [{ transform: pose(b) }, { transform: pose(a) }], { duration: 300, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+      later(() => { $('dash').hidden = true; who.className = after; }, 300);
+    }
+    const show = n => { big.className = 'show'; big.style.backgroundPositionX = `${-150 * n}px`; }; // one frame of gloria-show.png
+    const reel = (list, ms) => list.forEach((n, i) => later(() => show(n), i * ms));
+    function burst(x, y, n, reach, cls, cols) {
+      for (let i = 0; i < n; i++) {
+        const c = document.createElement('i'), a = Math.random() * 6.3, d = reach * (.45 + Math.random() * .55); c.className = cls; c.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % cols.length]}`; document.body.append(c);
+        move(c, [{ transform: 'translate(0,0)' }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d * .7 - 20}px)`, opacity: 1, offset: .45 }, { transform: `translate(${Math.cos(a) * d * 1.25}px,${Math.sin(a) * d * .7 + 130}px)`, opacity: 0 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).onfinish = () => c.remove();
+      }
+    }
+    function cheer() { // a bite, then thumbs up
+      reel([0, 1, 2], 90);
+      later(() => {
+        big.style.backgroundPositionX = ''; big.className = 'show thumbs'; $('shout').hidden = false;
+        move($('shout'), [{ transform: 'scale(0) rotate(-4deg)' }, { transform: 'scale(1.2) rotate(-4deg)', offset: .65 }, { transform: 'scale(1) rotate(-4deg)' }], { duration: 240, easing: 'ease-out' });
+        later(() => back(''), 820); later(() => { $('say').hidden = false; }, 1120);
+      }, 270);
+    }
+    function praise(leap) {
+      ready(); if (quick) { $('say').hidden = false; return; }
+      if (!leap) return rush(cheer);
+      const mid = [innerWidth / 2, innerHeight * .5, innerHeight * .9 / 270];
+      rush(() => { // crouches, jumps, punches the coin block, lands, comes right up close
+        reel([7, 8, 9, 10, 11, 12], 80);
+        later(() => { show(13); burst(mid[0], mid[1] - 106 * mid[2], 22, 230, 'crumb gold', ['#ffcb2e', '#ffdf7a', '#f7a823']); }, 480);
+        later(() => show(14), 720);
+        later(() => { show(0); move(big, [{ transform: pose(mid) }, { transform: pose(near()) }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); }, 800);
+        later(cheer, 960);
+      }, mid);
     }
     function toss(landed) {
-      ready(); who.classList.add('empty'); if (quick) return landed();
-      who.classList.remove('empty');
-      move(who, [{ transform: 'rotate(0)' }, { transform: 'rotate(9deg)', offset: .35 }, { transform: 'rotate(-12deg)', offset: .6 }, { transform: 'rotate(0)' }], { duration: 480, easing: 'ease-out' });
-      later(() => {
-        who.classList.add('empty'); bread.hidden = false;
-        const h = who.getBoundingClientRect(), x = innerWidth / 2, y = innerHeight * .46, dx = h.left + 20 - x, dy = h.top + 39 - y;
-        const at = (px, py, turn, sx, sy = sx) => `translate(${px}px,${py}px) rotate(${turn}deg) scale(${sx},${sy})`;
-        move(bread, [{ transform: at(dx, dy, -28, .12) }, { transform: at(dx * .55, dy * .55 - 60, 300, .4), offset: .5 }, { transform: at(0, 0, 712, 1) }], { duration: 400, easing: 'cubic-bezier(.35,0,.9,.6)', fill: 'forwards' });
+      ready(); if (quick) { who.className = 'empty'; return landed(); }
+      rush(b => { big.className = 'wind'; later(() => { // throws from right in front of the player
+        big.className = 'throw'; bread.hidden = false;
+        const x = b[0] - 34 * b[2] - innerWidth / 2, y = b[1] - 57 * b[2] - innerHeight * .46;
+        const at = (px, py, turn, sx, sy = sx) => `translate(${px}px,${py}px) rotate(${turn}deg) scale(${sx},${sy})`, start = b[2] / 4;
+        move(bread, [{ transform: at(x, y, -28, start) }, { transform: at(x * .5, y * .5 - 40, 150, start * 1.15), offset: .5 }, { transform: at(0, 0, 352, 1.5) }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
         later(() => { // hits the screen, squashes, then slides off
           landed();
-          move(bread, [{ transform: at(0, 0, -8, 1.12, .86) }, { transform: at(0, 4, -8, 1.02, .98), offset: .25 }, { transform: at(0, 10, -8, 1), opacity: 1, offset: .5 }, { transform: at(0, 170, -14, 1), opacity: 0 }], { duration: 720, easing: 'ease-in', fill: 'forwards' }).onfinish = () => { bread.hidden = true; };
-          for (let i = 0; i < 14; i++) {
-            const c = document.createElement('i'), a = Math.random() * 6.3, d = 70 + Math.random() * 90; c.className = 'crumb'; c.style.background = ['#6cc644', '#e2402c', '#f29aa0', '#ffd84a', '#e8a952'][i % 5]; document.body.append(c);
-            move(c, [{ transform: 'translate(0,0)' }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d * .7 - 20}px)`, opacity: 1, offset: .45 }, { transform: `translate(${Math.cos(a) * d * 1.25}px,${Math.sin(a) * d * .7 + 130}px)`, opacity: 0 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).onfinish = () => c.remove();
-          }
-        }, 400);
-      }, 170);
+          move(bread, [{ transform: at(0, 0, -8, 1.7, 1.25) }, { transform: at(0, 4, -8, 1.45, 1.4), offset: .2 }, { transform: at(0, 10, -8, 1.4), opacity: 1, offset: .5 }, { transform: at(0, 230, -14, 1.4), opacity: 0 }], { duration: 760, easing: 'ease-in', fill: 'forwards' }).onfinish = () => { bread.hidden = true; };
+          burst(innerWidth / 2, innerHeight * .46, 18, 220, 'crumb', ['#6cc644', '#e2402c', '#f29aa0', '#ffd84a', '#e8a952']);
+          later(() => back('empty'), 300);
+        }, 240);
+      }, 170); });
     }
-    return { ready, praise, toss };
+    return { ready, praise, toss, art };
   })();
 
   /* ---------- quiz ---------- */
@@ -239,7 +279,7 @@
     let streak = 0; for (let j = i; j >= 0 && run.ans[j].ok; j--) streak++;
     $('fb').className = `fb ${ok ? 'ok' : 'no'}`;
     $('fb').innerHTML = `<h3>${ok ? (streak > 2 ? `答對了，連對 ${streak} 題！` : '答對了！') : k < 0 ? `時間到，答案是 ${'ABCD'[at]}` : `答錯了，答案是 ${'ABCD'[at]}`}</h3>${why(cur, ord)}`;
-    if (ok) { scene.quiz.hit(i); Gloria.praise(); $('card').classList.add('pop'); $('coins').textContent = run.ans.filter(a => a.ok).length; Sound.fx(streak > 2 ? 'streak' : 'right'); }
+    if (ok) { scene.quiz.hit(i); Gloria.praise(streak % 3 === 0); $('card').classList.add('pop'); $('coins').textContent = run.ans.filter(a => a.ok).length; Sound.fx(streak % 3 ? 'right' : 'streak'); }
     else { scene.quiz.miss(i); Gloria.toss(() => $('card').classList.add('shake')); Sound.fx(k < 0 ? 'timeup' : 'wrong'); }
     $('hint').hidden = true; $('next').hidden = false; $('next').textContent = run.ans.length < run.ids.length ? '下一題' : '看結果';
     $('next').focus({ preventScroll: true });
