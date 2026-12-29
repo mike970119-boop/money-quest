@@ -103,6 +103,15 @@ body{-webkit-user-select:none;user-select:none}
 .timer span{display:block;height:100%;width:100%;background:var(--green)}
 .timer.low span{background:var(--red)}
 #stage{border-block:0}
+.stand{position:relative}
+#cast{position:absolute;bottom:17px;right:max(6px,calc(50% - 372px));width:75px;height:135px}
+#gloria{width:75px;height:135px;background:url(gloria.png) 0 0/150px 135px no-repeat;image-rendering:pixelated;transform-origin:60% 100%}
+#gloria.empty{background-position:-75px 0}
+#tag{position:absolute;top:100%;inset-inline:0;font-size:10px;line-height:15px;color:#fff;text-align:center}
+#say{position:absolute;right:84px;top:34px;padding:3px 9px;border:3px solid var(--line);background:#fff;font-weight:700;font-size:16px;line-height:1.4;white-space:nowrap;transform-origin:100% 60%}
+#say::after{content:"";position:absolute;left:100%;top:9px;border:solid transparent;border-width:5px 0 5px 9px;border-left-color:var(--line)}
+#bread{position:fixed;z-index:8;left:50%;top:46%;width:240px;height:128px;margin:-64px 0 0 -120px;background:url(bread.png) 0 0/100% 100%;image-rendering:pixelated;pointer-events:none}
+.crumb{position:fixed;z-index:8;left:50%;top:46%;width:10px;height:10px;pointer-events:none}
 .sheet{margin-top:-4px}
 .card{padding:16px}
 .meta{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mute);margin-bottom:6px}
@@ -236,10 +245,12 @@ details.round{border:4px solid var(--line);padding:0 16px;margin-bottom:12px}
 <main id="quiz" hidden>
   <div class="wrap hud">
     <button class="mini" id="pause">暫停</button>
-    <span class="grow num" id="prog"></span>
+    <span class="num" id="prog"></span>
     <span class="num"><span class="coin" aria-hidden="true"></span><span class="sr">答對</span><span id="coins">0</span></span>
   </div>
-  <canvas id="stage" aria-hidden="true"></canvas>
+  <div class="stand" aria-hidden="true"><canvas id="stage"></canvas>
+    <div id="cast"><div id="gloria"></div><p id="say" hidden>你很六嘛！</p><p id="tag" class="num">Gloria</p></div></div>
+  <div id="bread" aria-hidden="true" hidden></div>
   <div class="wrap sheet">
     <article class="box card" id="card">
       <div class="meta"><span id="where"></span><output id="secs"></output></div>

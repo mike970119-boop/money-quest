@@ -44,6 +44,7 @@
   const pdf = p => p <= 88 ? p - 45 : p <= 106 ? p - 44 : p - 60;
   const pages = a => `講義第 ${a.join('、')} 頁（PDF 第 ${a.map(pdf).join('、')} 頁）`;
   const NOW = () => Date.now();
+  const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- saved progress ---------- */
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -85,7 +86,7 @@
   const scene = { home: Scene.make($('hero'), 'home'), quiz: Scene.make($('stage'), 'quiz'), result: Scene.make($('end'), 'end') };
   let view = 'home';
   function show(v) {
-    view = v;
+    view = v; Gloria.ready();
     for (const k of ['home', 'quiz', 'result', 'log']) { $(k).hidden = k !== v; if (k !== v) scene[k]?.stop(); }
     scrollTo(0, 0); scene[v]?.start(); Sound.hold(false); Sound.music(v === 'quiz' ? 'quiz' : 'home', v === 'result' ? 1.6 : 0);
   }
@@ -155,6 +156,42 @@
   }
   $('start').onclick = startRun;
 
+  /* ---------- Gloria: watches every answer from the side of the stage ---------- */
+  const Gloria = (() => {
+    const who = $('gloria'), bread = $('bread'); let moves = [], waits = [];
+    for (const f of ['gloria.png', 'bread.png']) new Image().src = f;
+    const later = (f, ms) => waits.push(setTimeout(f, ms)), move = (el, ...a) => { const m = el.animate(...a); moves.push(m); return m; };
+    function ready() { // sandwich back in hand
+      waits.forEach(clearTimeout); moves.forEach(m => m.cancel()); waits = []; moves = [];
+      who.classList.remove('empty'); $('say').hidden = true; bread.hidden = true; document.querySelectorAll('.crumb').forEach(c => c.remove());
+    }
+    function praise() {
+      ready(); $('say').hidden = false; if (quick) return;
+      move($('say'), [{ transform: 'scale(0)' }, { transform: 'scale(1.15)', offset: .7 }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+      move(who, [0, -12, 0, -6, 0].map(y => ({ transform: `translateY(${y}px)` })), { duration: 520, easing: 'ease-out' });
+    }
+    function toss(landed) {
+      ready(); who.classList.add('empty'); if (quick) return landed();
+      who.classList.remove('empty');
+      move(who, [{ transform: 'rotate(0)' }, { transform: 'rotate(9deg)', offset: .35 }, { transform: 'rotate(-12deg)', offset: .6 }, { transform: 'rotate(0)' }], { duration: 480, easing: 'ease-out' });
+      later(() => {
+        who.classList.add('empty'); bread.hidden = false;
+        const h = who.getBoundingClientRect(), x = innerWidth / 2, y = innerHeight * .46, dx = h.left + 20 - x, dy = h.top + 39 - y;
+        const at = (px, py, turn, sx, sy = sx) => `translate(${px}px,${py}px) rotate(${turn}deg) scale(${sx},${sy})`;
+        move(bread, [{ transform: at(dx, dy, -28, .12) }, { transform: at(dx * .55, dy * .55 - 60, 300, .4), offset: .5 }, { transform: at(0, 0, 712, 1) }], { duration: 400, easing: 'cubic-bezier(.35,0,.9,.6)', fill: 'forwards' });
+        later(() => { // hits the screen, squashes, then slides off
+          landed();
+          move(bread, [{ transform: at(0, 0, -8, 1.12, .86) }, { transform: at(0, 4, -8, 1.02, .98), offset: .25 }, { transform: at(0, 10, -8, 1), opacity: 1, offset: .5 }, { transform: at(0, 170, -14, 1), opacity: 0 }], { duration: 720, easing: 'ease-in', fill: 'forwards' }).onfinish = () => { bread.hidden = true; };
+          for (let i = 0; i < 14; i++) {
+            const c = document.createElement('i'), a = Math.random() * 6.3, d = 70 + Math.random() * 90; c.className = 'crumb'; c.style.background = ['#6cc644', '#e2402c', '#f29aa0', '#ffd84a', '#e8a952'][i % 5]; document.body.append(c);
+            move(c, [{ transform: 'translate(0,0)' }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d * .7 - 20}px)`, opacity: 1, offset: .45 }, { transform: `translate(${Math.cos(a) * d * 1.25}px,${Math.sin(a) * d * .7 + 130}px)`, opacity: 0 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).onfinish = () => c.remove();
+          }
+        }, 400);
+      }, 170);
+    }
+    return { ready, praise, toss };
+  })();
+
   /* ---------- quiz ---------- */
   let beeped = 6, run, cur, left, total, live = false, paused = false, tick;
   const parked = () => ({ k: run.k, ids: run.ids, ans: run.ans, time: run.time, ord: run.ord, tag: run.tag });
@@ -171,7 +208,7 @@
     $('stem').textContent = cur.q;
     const ord = run.ord[cur.id];
     $('opts').innerHTML = [...ord].map((o, k) => `<button class="opt" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(cur.o[o])}</span></button>`).join('');
-    $('fb').innerHTML = ''; $('fb').className = ''; $('card').classList.remove('shake', 'pop');
+    Gloria.ready(); $('fb').innerHTML = ''; $('fb').className = ''; $('card').classList.remove('shake', 'pop');
     $('next').hidden = true; $('hint').hidden = false; $('hint').textContent = ord === SAME ? '選一個答案' : '這題做過了，選項順序已更換';
     beeped = 6; total = left = run.time * (cur.s ? 2 : 1); $('timer').hidden = !total; live = true; paint();
     scrollTo(0, 0); let at = performance.now(); clearInterval(tick);
@@ -202,8 +239,8 @@
     let streak = 0; for (let j = i; j >= 0 && run.ans[j].ok; j--) streak++;
     $('fb').className = `fb ${ok ? 'ok' : 'no'}`;
     $('fb').innerHTML = `<h3>${ok ? (streak > 2 ? `答對了，連對 ${streak} 題！` : '答對了！') : k < 0 ? `時間到，答案是 ${'ABCD'[at]}` : `答錯了，答案是 ${'ABCD'[at]}`}</h3>${why(cur, ord)}`;
-    if (ok) { scene.quiz.hit(i); $('card').classList.add('pop'); $('coins').textContent = run.ans.filter(a => a.ok).length; Sound.fx(streak > 2 ? 'streak' : 'right'); }
-    else { scene.quiz.miss(i); $('card').classList.add('shake'); Sound.fx(k < 0 ? 'timeup' : 'wrong'); }
+    if (ok) { scene.quiz.hit(i); Gloria.praise(); $('card').classList.add('pop'); $('coins').textContent = run.ans.filter(a => a.ok).length; Sound.fx(streak > 2 ? 'streak' : 'right'); }
+    else { scene.quiz.miss(i); Gloria.toss(() => $('card').classList.add('shake')); Sound.fx(k < 0 ? 'timeup' : 'wrong'); }
     $('hint').hidden = true; $('next').hidden = false; $('next').textContent = run.ans.length < run.ids.length ? '下一題' : '看結果';
     $('next').focus({ preventScroll: true });
     if (!ok) setTimeout(() => { const r = $('fb').getBoundingClientRect(), max = innerHeight - 110; if (r.bottom > max && view === 'quiz') scrollBy({ top: Math.min(r.bottom - max, r.top - 90), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 450);
@@ -294,7 +331,6 @@
   const intro = Scene.make($('intro'), 'load'); intro.start(); audioUI(); home();
   const BYTES = 101269; // size of questions.json, for the progress bar
   let got = 0, shown = 0, ready = false, entered = false;
-  const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function enter() {
     if (entered) return; entered = true; Sound.unlock();
     show('home'); home(); $('boot').classList.add('out');

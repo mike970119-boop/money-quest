@@ -72,8 +72,8 @@ const Sound = (() => {
     step: () => play('D5', 0, .2, .3),
     right: () => { play('D5', 0, .25, .45); play('G5 B5', .08, .8, .55, .22); }, // the coin lands when the block is hit
     streak: () => { FX.right(); play('D5 G5 B5 D6', .09, .9, .4, .5); },
-    wrong: () => play('Bb3 G3', .2, .7, .6),
-    timeup: () => play('D4 D4 G3', .22, .6, .55),
+    wrong: () => { play('Bb3 G3', .2, .7, .55); play('D3 G2', .03, .5, .6, .56); }, // the low pair is the sandwich landing
+    timeup: () => { play('D4 D4', .22, .4, .5); play('D3 G2', .03, .6, .6, .56); },
     tick: () => play('D6', 0, .08, .16),
     pause: () => play('D5 A4', .12, .4, .4),
     win: () => { play('G4 B4 D5 G5 B5', .13, 1.2, .5); play('D6', 0, 1.8, .5, .68); play('G3', 0, 1.8, .5, .68); },
