@@ -158,12 +158,18 @@
 
   /* ---------- Gloria: watches every answer from the side of the stage ---------- */
   const Gloria = (() => {
-    const who = $('gloria'), big = $('big'), bread = $('bread'); let moves = [], waits = [];
-    const art = ['gloria-moves.png', 'gloria-show.png', 'bread.png'].map(f => { const m = new Image(); m.src = f; m.decode?.().catch(() => {}); return m; });
+    const who = $('gloria'), big = $('big'), bread = $('bread'); let moves = [], waits = [], spin;
+    // her big drawings are two sheets, fetched after the questions; until they are in she stays in her corner
+    const pen = big.getContext('2d'), near9 = { cols: 3, w: 750, h: 1000 }, act14 = { cols: 7, w: 540, h: 972 };
+    const sheet = async (s, f) => { const r = await fetch(f); if (!r.ok) throw 0; const b = await r.blob(); if (window.createImageBitmap) s.img = await createImageBitmap(b); else { const m = new Image(); m.src = URL.createObjectURL(b); await m.decode(); s.img = m; } };
+    const art = () => { sheet(near9, 'g-near.webp').catch(() => {}); sheet(act14, 'g-act.webp').catch(() => {}); new Image().src = 'g-bread.webp'; };
+    const still = () => quick || !near9.img || !act14.img;
+    function draw(s, n) { const h = s.h * big.width / s.w; pen.clearRect(0, 0, big.width, big.height); pen.drawImage(s.img, n % s.cols * s.w, (n / s.cols | 0) * s.h, s.w, s.h, 0, 0, big.width, h); }
+    const pic = (s, n) => { clearInterval(spin); draw(s, n); }, loop = (s, list, ms) => { let i = 0; pic(s, list[0]); spin = setInterval(() => draw(s, list[++i % list.length]), ms); };
     const later = (f, ms) => waits.push(setTimeout(f, ms)), move = (el, ...a) => { const m = el.animate(...a); moves.push(m); return m; };
     function ready() { // sandwich back in hand
-      waits.forEach(clearTimeout); moves.forEach(m => m.cancel()); waits = []; moves = [];
-      who.className = ''; big.style.backgroundPositionX = ''; $('say').hidden = $('shout').hidden = $('dash').hidden = bread.hidden = true; document.querySelectorAll('.crumb').forEach(c => c.remove());
+      waits.forEach(clearTimeout); moves.forEach(m => m.cancel()); waits = []; moves = []; clearInterval(spin);
+      who.className = ''; $('say').hidden = $('shout').hidden = $('dash').hidden = bread.hidden = true; document.querySelectorAll('.crumb').forEach(c => c.remove());
     }
     // where she stands (corner, half size of the big drawing) and right in front of the player
     const corner = () => { const h = who.getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, .5]; };
@@ -175,19 +181,18 @@
         const p = i / 12, z = p ** 2.4, hop = Math.abs(Math.sin(p * Math.PI * 3)) * 14 * (1 - p * .5);
         steps.push({ transform: pose([a[0] + (b[0] - a[0]) * p ** 1.5, a[1] + (b[1] - a[1]) * z - hop, a[2] + (b[2] - a[2]) * z], i === 12 ? 0 : Math.sin(p * Math.PI * 6) * 5), offset: .2 + p * .8 });
       }
-      who.className = 'away'; $('dash').hidden = false; big.className = 'run';
+      who.className = 'away'; $('dash').hidden = false; loop(act14, [0, 1, 2, 1], 90);
       move($('lines'), [{ opacity: 0 }, { opacity: 0, offset: .25 }, { opacity: 1 }], { duration: 600, fill: 'forwards' });
       move(big, steps, { duration: 600, fill: 'forwards' });
       later(() => { move(big, [{ transform: pose([b[0], b[1], b[2] * 1.06]) }, { transform: pose(b) }], { duration: 140, easing: 'ease-out', fill: 'forwards' }); there(b); }, 600);
     }
     function back(after) { // shrinks away into her corner
-      const b = near(), a = corner(); $('shout').hidden = true; big.style.backgroundPositionX = ''; big.className = after ? 'run empty' : 'run';
+      const a = corner(); $('shout').hidden = true; loop(act14, after ? [3, 4, 5, 4] : [0, 1, 2, 1], 90);
       move($('lines'), [{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
-      move(big, [{ transform: pose(b) }, { transform: pose(a) }], { duration: 300, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
-      later(() => { $('dash').hidden = true; who.className = after; }, 300);
+      move(big, [{ transform: pose(a) }], { duration: 300, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+      later(() => { clearInterval(spin); $('dash').hidden = true; who.className = after; }, 300);
     }
-    const show = n => { big.className = 'show'; big.style.backgroundPositionX = `${-150 * n}px`; }; // one frame of gloria-show.png
-    const reel = (list, ms) => list.forEach((n, i) => later(() => show(n), i * ms));
+    const reel = (s, list, ms) => list.forEach((n, i) => later(() => pic(s, n), i * ms));
     function burst(x, y, n, reach, cls, cols) {
       for (let i = 0; i < n; i++) {
         const c = document.createElement('i'), a = Math.random() * 6.3, d = reach * (.45 + Math.random() * .55); c.className = cls; c.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % cols.length]}`; document.body.append(c);
@@ -195,31 +200,32 @@
       }
     }
     function cheer() { // a bite, then thumbs up
-      reel([0, 1, 2], 90);
+      reel(near9, [0, 1, 2], 90);
       later(() => {
-        big.style.backgroundPositionX = ''; big.className = 'show thumbs'; $('shout').hidden = false;
+        loop(near9, [3, 4, 5, 4], 120); $('shout').hidden = false;
         move($('shout'), [{ transform: 'scale(0) rotate(-4deg)' }, { transform: 'scale(1.2) rotate(-4deg)', offset: .65 }, { transform: 'scale(1) rotate(-4deg)' }], { duration: 240, easing: 'ease-out' });
         later(() => back(''), 820); later(() => { $('say').hidden = false; }, 1120);
       }, 270);
     }
     function praise(leap) {
-      ready(); if (quick) { $('say').hidden = false; return; }
+      ready(); if (still()) { $('say').hidden = false; return; }
       if (!leap) return rush(cheer);
       const mid = [innerWidth / 2, innerHeight * .5, innerHeight * .9 / 270];
       rush(() => { // crouches, jumps, punches the coin block, lands, comes right up close
-        reel([7, 8, 9, 10, 11, 12], 80);
-        later(() => { show(13); burst(mid[0], mid[1] - 106 * mid[2], 22, 230, 'crumb gold', ['#ffcb2e', '#ffdf7a', '#f7a823']); }, 480);
-        later(() => show(14), 720);
-        later(() => { show(0); move(big, [{ transform: pose(mid) }, { transform: pose(near()) }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); }, 800);
+        reel(act14, [6, 7, 8, 9, 10, 11], 80);
+        later(() => { pic(act14, 12); burst(mid[0], mid[1] - 106 * mid[2], 22, 230, 'crumb gold', ['#ffcb2e', '#ffdf7a', '#f7a823']); }, 480);
+        later(() => pic(act14, 13), 720);
+        later(() => { pic(near9, 0); move(big, [{ transform: pose(mid) }, { transform: pose(near()) }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); }, 800);
         later(cheer, 960);
       }, mid);
     }
     function toss(landed) {
-      ready(); if (quick) { who.className = 'empty'; return landed(); }
-      rush(b => { big.className = 'wind'; later(() => { // throws from right in front of the player
-        big.className = 'throw'; bread.hidden = false;
-        const x = b[0] - 34 * b[2] - innerWidth / 2, y = b[1] - 57 * b[2] - innerHeight * .46;
-        const at = (px, py, turn, sx, sy = sx) => `translate(${px}px,${py}px) rotate(${turn}deg) scale(${sx},${sy})`, start = b[2] / 4;
+      ready(); if (still()) { who.className = 'empty'; return landed(); }
+      rush(b => { pic(near9, 7); later(() => { // throws from right in front of the player
+        pic(near9, 8); bread.hidden = false;
+        const s = [b[0] + Math.max(0, Math.min(18, 68 - innerWidth / 2 / b[2])) * b[2], b[1], b[2] * 1.05]; move(big, [{ transform: pose(s) }], { duration: 110, easing: 'ease-out', fill: 'forwards' }); // a step aside on narrow screens keeps the hand in view
+        const x = s[0] - 48 * b[2] - innerWidth / 2, y = b[1] - 64 * b[2] - innerHeight * .46;
+        const at = (px, py, turn, sx, sy = sx) => `translate(${px}px,${py}px) rotate(${turn}deg) scale(${sx},${sy})`, start = b[2] / 5.6;
         move(bread, [{ transform: at(x, y, -28, start) }, { transform: at(x * .5, y * .5 - 40, 150, start * 1.15), offset: .5 }, { transform: at(0, 0, 352, 1.5) }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
         later(() => { // hits the screen, squashes, then slides off
           landed();
@@ -387,7 +393,7 @@
     const r = await fetch('questions.json'); if (!r.ok) throw 0;
     let text = ''; const dec = new TextDecoder();
     if (r.body) { const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; text += dec.decode(value, { stream: true }); } text += dec.decode(); } else text = await r.text();
-    Q = JSON.parse(text); byId = Object.fromEntries(Q.map(q => [q.id, q])); ready = true; home(); Sound.load(); if (window.claude?.use) cloud();
+    Q = JSON.parse(text); byId = Object.fromEntries(Q.map(q => [q.id, q])); ready = true; home(); Sound.load(); Gloria.art(); if (window.claude?.use) cloud();
     // after a republish reloads the page, drop back into the round that was open
     const hot = window.claude?.hot, back = d => { const s = load('mb.run', null); if (d?.view === 'quiz' && s && !entered) { enter(); begin(s); } };
     hot?.snapshot?.(() => ({ view })); hot?.ready ? hot.ready(back) : back(hot?.data);

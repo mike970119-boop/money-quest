@@ -12,7 +12,7 @@
 
 ## 檔案
 
-- `index.html`、`app.js`、`scene.js`、`audio.js`、`questions.json`、`piano.mp4`、`gloria-moves.png`、`gloria-show.png`、`bread.png`：網頁版，不需要安裝或編譯
+- `index.html`、`app.js`、`scene.js`、`audio.js`、`questions.json`、`piano.mp4`、`g-idle.webp`、`g-near.webp`、`g-act.webp`、`g-bread.webp`：網頁版，不需要安裝或編譯
 - `MoneyQuest/`：iPhone App 專案，用 Xcode 開啟 `MoneyQuest.xcodeproj`
 
 ## 素材

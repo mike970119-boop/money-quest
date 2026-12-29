@@ -45,7 +45,7 @@ struct GameView: UIViewRepresentable {
 final class BundleFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "quiz"
     static let home = URL(string: "quiz://app/index.html")!
-    private static let types = ["html": "text/html", "js": "text/javascript", "json": "application/json", "mp4": "audio/mp4", "png": "image/png"]
+    private static let types = ["html": "text/html", "js": "text/javascript", "json": "application/json", "mp4": "audio/mp4", "png": "image/png", "webp": "image/webp"]
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url,
