@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const CH = { 4: '利率', 5: '銀行的管理', 6: '中央銀行與貨幣供給', 7: '貨幣政策工具與操作' };
-  const RANGE = { 4: '第 31–85 題', 5: '第 1–77 題', 6: '第 1–65 題', 7: '第 1–73 題' };
+  const LIM = { 4: [31, 85], 5: [1, 77], 6: [1, 65], 7: [1, 73] }; // first and last question number of each chapter
   // topic: [name, handout pages to reread, key point from the handout's sticky notes]
   const TOPIC = {
     '4a': ['可貸資金說與債券供需', [50, 51, 52], '先判斷動的是「供給線」還是「需求線」。儲蓄率↑、財富↑、債券流動性↑ → 利率↓；違約風險↑、財政赤字↑、投資意願↑、預期通膨↑ → 利率↑。'],
@@ -49,7 +49,7 @@
   /* ---------- saved progress ---------- */
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { } };
-  const cfg = Object.assign({ ch: [4], pool: 'all', count: 20, time: 60, order: 'rand', sfx: true, music: true }, load('mb.cfg', {}));
+  const cfg = Object.assign({ ch: [4], pool: 'all', count: 20, time: 60, order: 'rand', part: {}, sfx: true, music: true }, load('mb.cfg', {}));
   let stat = load('mb.stat', {}); // id -> [answered, wrong, lastWasRight, timestamp, option order shown last]
   let log = load('mb.log', []); // newest first: {k, at, all, n, ok, sec, late, tag, ch, miss: [[id, pick, order]]}
   let wiped = load('mb.wiped', 0); // when progress was last cleared; older answers from other devices stay gone
@@ -93,7 +93,10 @@
 
   /* ---------- home ---------- */
   let Q = [], byId = {};
-  const inCh = () => Q.filter(q => cfg.ch.includes(+q.id[0]));
+  const rng = c => cfg.part[c] || LIM[c], cut = c => rng(c)[0] !== LIM[c][0] || rng(c)[1] !== LIM[c][1]; // chosen question numbers; is it less than the whole chapter?
+  const within = (q, c = +q.id[0]) => +q.id.slice(2) >= rng(c)[0] && +q.id.slice(2) <= rng(c)[1];
+  const span = ([a, b]) => a === b ? `第 ${a} 題` : `第 ${a}–${b} 題`;
+  const inCh = () => Q.filter(q => cfg.ch.includes(+q.id[0]) && within(q));
   const pool = kind => inCh().filter(q => kind === 'all' || (kind === 'new' ? !stat[q.id] : stat[q.id] && !stat[q.id][2]));
   const SEG = {
     segPool: ['pool', [['all', '全部題目'], ['new', '沒做過的'], ['miss', '錯題本']]],
@@ -106,8 +109,9 @@
     const all4 = cfg.ch.length === 4;
     $('worlds').innerHTML = [4, 5, 6, 7].map(c => {
       const t = tally(Q.filter(q => +q.id[0] === c));
-      return `<button class="world" data-c="${c}" aria-pressed="${!all4 && cfg.ch.includes(c)}"><i aria-hidden="true">${!all4 && cfg.ch.includes(c) ? '✓' : ''}</i><span class="num">CH ${c}</span><b>${CH[c]}</b><small>${RANGE[c]}</small><small>${t.seen ? `答對 ${t.ok}／${t.n}` : '還沒開始'}</small><span class="bar" aria-hidden="true"><span style="width:${t.n ? t.ok / t.n * 100 : 0}%"></span></span></button>`;
-    }).join('') + `<button class="world mix" data-c="mix" aria-pressed="${all4}"><i aria-hidden="true">${all4 ? '✓' : ''}</i><b>全部混合</b><small>四章 270 題混著出。也可以只點選其中幾章來混合。</small></button>`;
+      return `<button class="world" data-c="${c}" aria-pressed="${!all4 && cfg.ch.includes(c)}"><i aria-hidden="true">${!all4 && cfg.ch.includes(c) ? '✓' : ''}</i><span class="num">CH ${c}</span><b>${CH[c]}</b><small>${span(LIM[c])}</small><small>${t.seen ? `答對 ${t.ok}／${t.n}` : '還沒開始'}</small><span class="bar" aria-hidden="true"><span style="width:${t.n ? t.ok / t.n * 100 : 0}%"></span></span></button>`;
+    }).join('') + `<button class="world mix" data-c="mix" aria-pressed="${all4}"><i aria-hidden="true">${all4 ? '✓' : ''}</i><b>全部混合</b><small>四章共 ${[4, 5, 6, 7].reduce((n, c) => n + rng(c)[1] - rng(c)[0] + 1, 0)} 題混著出。也可以只點選其中幾章來混合。</small></button>`;
+    ranges();
     for (const id in SEG) {
       const [k, opts] = SEG[id];
       $(id).innerHTML = opts.map(([v, l]) => { const n = k === 'pool' && v !== 'all' ? pool(v).length : 1; return `<button data-v="${v}" aria-pressed="${cfg[k] === v}" ${Q.length && !n && cfg[k] !== v ? 'disabled' : ''}>${l}${k === 'pool' && Q.length && v !== 'all' ? ` ${n}` : ''}</button>`; }).join('');
@@ -115,7 +119,7 @@
     if (Q.length) {
       const n = pool(cfg.pool).length, m = cfg.count ? Math.min(cfg.count, n) : n;
       $('start').disabled = !m;
-      $('start').textContent = m ? `出發！${m} 題` : !cfg.ch.length ? '先選一個章節' : cfg.pool === 'miss' ? '這個範圍沒有錯題' : '這個範圍都做過了';
+      $('start').textContent = m ? `出發！${m} 題${m < n && cfg.ch.some(cut) ? `（範圍內有 ${n} 題）` : ''}` : !cfg.ch.length ? '先選一個章節' : cfg.pool === 'miss' ? '這個範圍沒有錯題' : '這個範圍都做過了';
     }
     const s = load('mb.run', null); $('resume').hidden = !(s && Q.length);
     if (s) $('resumeText').innerHTML = `<b>上次還沒闖完</b><br>已做 ${s.ans.length}／${s.ids.length} 題`;
@@ -126,6 +130,28 @@
     $('lifeBox').hidden = !g.length; $('life').innerHTML = g.map(weakHTML).join('');
     keep('mb.cfg', cfg);
   }
+  // One row per chosen chapter: from question _ to question _. The rows are only rebuilt when the
+  // chapters change, so typing keeps its cursor and a tap on another button is never swallowed.
+  let rowsFor = null;
+  function ranges() {
+    const key = cfg.ch.join(''), box = $('ranges'); $('rangeSet').hidden = !key;
+    if (key !== rowsFor) {
+      rowsFor = key;
+      box.innerHTML = cfg.ch.map(c => { const f = (k, l) => `<input data-k="${k}" type="text" inputmode="numeric" maxlength="3" autocomplete="off" enterkeyhint="done" value="${rng(c)[k]}" aria-label="第${'四五六七'[c - 4]}章${l}">`; return `<div class="range" data-c="${c}"><p><b>CH ${c}　${CH[c]}</b><small></small></p><div><span>第</span>${f(0, '從第幾題開始')}<span>到</span>${f(1, '到第幾題結束')}<span>題</span><button class="mini" data-whole>整章</button></div></div>`; }).join('');
+    }
+    for (const r of box.children) { const c = +r.dataset.c, [a, b] = rng(c); r.querySelector('small').textContent = `共 ${b - a + 1} 題`; r.querySelector('button').setAttribute('aria-pressed', !cut(c)); }
+  }
+  const fillRow = r => r.querySelectorAll('input').forEach(i => { i.value = rng(+r.dataset.c)[i.dataset.k]; });
+  $('ranges').addEventListener('input', e => {
+    const r = e.target.closest('.range'), c = +r.dataset.c, [lo, hi] = LIM[c];
+    let [a, b] = [...r.querySelectorAll('input')].map((i, k) => { const n = parseInt(i.value.normalize('NFKC').replace(/\D/g, ''), 10); return isNaN(n) ? LIM[c][k] : Math.min(hi, Math.max(lo, n)); });
+    if (a > b) e.target.dataset.k === '0' ? b = a : a = b; // the end being typed wins, the other one follows
+    cfg.part[c] = [a, b]; home();
+  });
+  $('ranges').addEventListener('focusin', e => { if (e.target.matches('input')) e.target.select(); });
+  $('ranges').addEventListener('focusout', e => { if (e.target.matches('input')) fillRow(e.target.closest('.range')); });
+  $('ranges').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+  $('ranges').addEventListener('click', e => { if (!e.target.closest('[data-whole]')) return; const r = e.target.closest('.range'); delete cfg.part[r.dataset.c]; fillRow(r); home(); Sound.fx('tap'); });
   $('worlds').onclick = e => {
     const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
     if (c === 'mix') cfg.ch = cfg.ch.length === 4 ? [4] : [4, 5, 6, 7];
@@ -152,7 +178,8 @@
   function launch(list, seq, tag) { if (!list.length) return; const ids = list.map(q => q.id); begin({ ids: seq ? ids : shuffle(ids), ans: [], time: cfg.time, tag }); }
   function startRun() {
     let l = pool(cfg.pool); if (cfg.order === 'rand') l = shuffle(l.slice()); if (cfg.count) l = l.slice(0, cfg.count);
-    launch(l, true, { new: '沒做過的', miss: '錯題本' }[cfg.pool]);
+    const some = cfg.ch.filter(cut).map(c => (cfg.ch.length > 1 ? `CH ${c} ` : '') + span(rng(c))).join('、');
+    launch(l, true, [some, { new: '沒做過的', miss: '錯題本' }[cfg.pool]].filter(Boolean).join('，'));
   }
   $('start').onclick = startRun;
 
